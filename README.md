@@ -1,0 +1,1 @@
+Creating a 3D terrain visualization and soil editing tool that allows users to efficiently generate and modify soil datasets using intuitive painting tools on digital elevation models
