@@ -321,56 +321,35 @@ class Terrain:
         # first line: dimensions and location
         
         # Write soil data in row-major order
-        
-        for row in range(self.height):
-            row_values = []
-            # one row of output
-            
-            for col in range(self.width):
-                row_values.append(str(round(self.elevations[row][col], 3)))
-                # add elevation value with 2 decimal places
-            lines.append(" ".join(row_values))
-            # combine all columns into one line
+        #convert each matrix in a string line
+        elv= self.toString(self.elevations)
+        sand= self.toString(self.sand)
+        clay= self.toString(self.clay)
+        silt= self.toString(self.silt)
+        depth= self.toString(self.depth)
 
-        for row in range(self.height):
-            row_values = []
-            # one row of output
-            
-            for col in range(self.width):
-                row_values.append(str(round(self.sand[row][col], 3)))
-                # add Sand value with 3 decimal places
-            lines.append(" ".join(row_values))
-            # combine all columns into one line
+        # combine all strings into one list
+        lines.append(elv)
+        lines.append(sand)
+        lines.append(clay)
+        lines.append(silt)
+        lines.append(depth)
 
-        for row in range(self.height):
-            row_values = []
+        return lines #return the list
+
+#Method for converting a matrix of data from terrain object into a single string
+    def toString(matrix: List[List[float]])-> str:
+        height= len(matrix)#row length
+        width = len(matrix[0])#column length
+        string=""
+
+        for row in range(height):
+            row_values = []#each row is stored here
             # one row of output
-            
-            for col in range(self.width):
-                row_values.append(str(round(self.silt[row][col], 3)))
-                # add Silt value with 3 decimal places
-            lines.append(" ".join(row_values))
-            # combine all columns into one line
-        
-        
-        for row in range(self.height):
-            row_values = []
-            # one row of output
-            
-            for col in range(self.width):
-                row_values.append(str(round(self.clay[row][col], 3)))
-                # add Clay value with 3 decimal places
-            lines.append(" ".join(row_values))
-            # combine all columns into one line
-        
-        for row in range(self.height):
-            row_values = []
-            # one row of output
-            
-            for col in range(self.width):
-                row_values.append(str(round(self.depth[row][col], 3)))
-                # add Depth value with 3 decimal places
-            lines.append(" ".join(row_values))
-            # combine all columns into one line
-        return lines
-        # join all lines with nline
+                    
+            for col in range(width):
+                row_values.append(str(round(matrix[row][col], 3))) 
+                # add each value with 3 decimal places
+            string= string+ " ".join(row_values)+" "
+                    # combine all columns into one string
+        return string
