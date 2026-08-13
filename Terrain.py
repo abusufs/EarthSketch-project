@@ -310,27 +310,67 @@ class Terrain:
         print("  Soil modified: " + str(self.is_soil_modified))
         # show if user has made changes
     
-    def to_elv_format(self) -> str: # convert soil data to .elv file format string
+    def to_elv_format(self) -> List: # convert soil data to .elv file format string
         # .elv format can store multiple bands of data
         # this function formats the data as a string
         
         lines = []
         
         # Header
-        lines.append(str(self.width) + " " + str(self.height) + " " + str(self.spacing) + " " + str(self.latitude))
+        lines.append(str(self.width) + " " + str(self.height) + " " + str(self.spacing) + " " + str(self.latitude)+"\n")
         # first line: dimensions and location
         
         # Write soil data in row-major order
-        # this is a custom format extension
+        
         for row in range(self.height):
             row_values = []
             # one row of output
             
             for col in range(self.width):
-                row_values.append(str(round(self.sand[row][col], 2)))
-                # add sand value with 2 decimal places
+                row_values.append(str(round(self.elevations[row][col], 3)))
+                # add elevation value with 2 decimal places
+            lines.append(" ".join(row_values))
+            # combine all columns into one line
+
+        for row in range(self.height):
+            row_values = []
+            # one row of output
+            
+            for col in range(self.width):
+                row_values.append(str(round(self.sand[row][col], 3)))
+                # add Sand value with 3 decimal places
+            lines.append(" ".join(row_values))
+            # combine all columns into one line
+
+        for row in range(self.height):
+            row_values = []
+            # one row of output
+            
+            for col in range(self.width):
+                row_values.append(str(round(self.silt[row][col], 3)))
+                # add Silt value with 3 decimal places
             lines.append(" ".join(row_values))
             # combine all columns into one line
         
-        return "\n".join(lines)
+        
+        for row in range(self.height):
+            row_values = []
+            # one row of output
+            
+            for col in range(self.width):
+                row_values.append(str(round(self.clay[row][col], 3)))
+                # add Clay value with 3 decimal places
+            lines.append(" ".join(row_values))
+            # combine all columns into one line
+        
+        for row in range(self.height):
+            row_values = []
+            # one row of output
+            
+            for col in range(self.width):
+                row_values.append(str(round(self.depth[row][col], 3)))
+                # add Depth value with 3 decimal places
+            lines.append(" ".join(row_values))
+            # combine all columns into one line
+        return lines
         # join all lines with nline
