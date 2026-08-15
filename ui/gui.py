@@ -19,21 +19,21 @@ from PySide6.QtWidgets import  (
 from PySide6.QtCore import (Slot, Qt)
 
 class Gui(QWidget):
-    def __init__(self):
+    def __init__(self) -> None:
         super().__init__()
 
-        self.names = ["Abu", "Zakes", "Zaafir", "James"]
+        self.names: list[str] = ["Abu", "Zakes", "Zaafir", "James"]
 
         # Creating components: (Grouped based on relationships)
-        self.btnNames = QPushButton("Generate random name")
-        self.lblText = QLabel("DUMMY APP", alignment=Qt.AlignCenter)
+        self.btnNames: QPushButton = QPushButton("Generate random name")
+        self.lblText: QLabel = QLabel("DUMMY APP", alignment=Qt.AlignCenter)
 
-        self.btnClear = QPushButton("Display Soil")
-        self.ledSoilType= QLineEdit()
+        self.btnClear: QPushButton = QPushButton("Display Soil")
+        self.ledSoilType: QLineEdit = QLineEdit()
 
+        self.layout: QVBoxLayout = QVBoxLayout(self)
 
         # Adding components to application window:
-        self.layout = QVBoxLayout(self)
         self.layout.addWidget(self.lblText)
         self.layout.addWidget(self.btnNames)
         self.layout.addWidget(self.ledSoilType)
@@ -44,15 +44,15 @@ class Gui(QWidget):
         self.btnClear.clicked.connect(self.show_soil)
 
     @Slot() # Tells the program this function can be connected to an event/signal
-    def get_random_name(self):
+    def get_random_name(self) -> None:
         self.lblText.setText(random.choice(self.names))
 
 
 
     @Slot() 
-    def show_soil(self):
+    def show_soil(self) -> None:
         self.lblText.setText(self.ledSoilType.text())
-        self.ledSoilType.clear
+        self.ledSoilType.clear()
 
 
 if __name__=='__main__':
