@@ -348,7 +348,7 @@ class Terrain:
             # one row of output
                     
             for col in range(width):
-                row_values.append(str(round(matrix[row][col], 3))) 
+                row_values.append(f"{matrix[row][col]:.3f}") 
                 # add each value with 3 decimal places
             string= string+ " ".join(row_values)+" "
                     # combine all columns into one string
