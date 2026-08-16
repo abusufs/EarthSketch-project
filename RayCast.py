@@ -61,3 +61,9 @@ class RayCast:
         hit = self._world_to_hit(world_point) #get point from clicking
         if hit and self._on_pick_callback: #checks hit isnt empty and tehre is a function in on_pick_callback
             self._on_pick_callback(hit) #calls chosen function on hit if true
+
+    def pick_at_ray(self,origin, direction):
+        points,_ = self._mesh.ray_trace(origin,direction)
+        if len(points) == 0:
+            return None
+        return self._world_to_hit(point[0])
