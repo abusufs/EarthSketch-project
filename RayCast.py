@@ -20,27 +20,34 @@ class RayCast:
     def enable(self, on_pick):
         """
         Wire up PyVista's surface point picking.
-        on_pick: function that takes the recieved fom the mouse click and does something with it
+        on_pick: function that takes the point recieved fom the mouse click and does something with it
                  (e.g. a function from the brush class).
         """
-        self._on_pick_callback = on_pick
-        self._plotter.enable_surface_point_picking(
-            callback = self._handle_pick,
+        self._on_pick_callback = on_pick # a method provided from outside classes mainly brush class
+        self._plotter.enable_surface_point_picking( #pyvista call that activates the click to pick behaviour of the rendering window
+            callback = self._handle_pick, #what pyvista calls anytime a click occurs
             showmessage = False
             left_clicking = True)
 
-    def world_to_hit(self,world_point) ->Optional[Tuple]:
-        x,y,z = world_point
-        col = round((x-self._origin[0] / self._spacing))
-        row = round((x-self._origin[1] / self._spacing))
+    def _world_to_hit(self,world_point) ->Optional[Tuple]:
+        """
+        converts the point click coords to points on the terrain grid and returns the tuple
+        """
+        x,y,z = world_point #point that is clicked
+        #converts to points on the grif
+        col = round((x-self._origin[0] / self._spacing)) 
+        row = round((y-self._origin[1] / self._spacing))
 
+        #check they are on the grid
         if row<0 or col < 0 or row >= Terrain.getDimensions[0] or col >= Terrain.getDimensions[1]:
             raise ValueError(f"Grid values are not within bounds ,({row,col})")
             return None
 
+        #return tuple
         return [(x,y,z),row,col]    
 
-    def handle_pick(self , world_point):
-        hit = self.world_to_hit(world_point)
-        if hit and self._on_pick_callback:
-            self._on_pick_callback(hit)
+    def _handle_pick(self , world_point):
+        """PyVista gives us a world position; convert to grid points."""
+        hit = self._world_to_hit(world_point) #get point from clicking
+        if hit and self._on_pick_callback: #checks hit isnt empty and tehre is a function in on_pick_callback
+            self._on_pick_callback(hit) #calls chosen function on hit if true
