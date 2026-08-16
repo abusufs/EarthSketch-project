@@ -5,15 +5,21 @@ from Terrain import Terrain
 
 
 @dataclass
+class RaycastHit:
+    """Stores result if terrain was picked successfulling"""
+    world_position: Tuple[float, float, float]
+    cell_row: int
+    cell_col: int
+
 class RayCast:
     """
     Wraps PyVista's picking so the rest of the program doesnt have to talk to PyVista directly. 
-    Converts a screen clok into a terrain grid coordinates
+    Converts a screen click into a terrain grid coordinates
     """
     def __init__(self, plotter: pv.plotter, terrain_mesh: pv.PolyData, grid_origin: Tuple[float,float],cell_spacing: float):
         self._plotter = plotter #pyvista object that is rendering things and recieving mouse clicks
         self._mesh = terrain_mesh #pyvista object that represents the terrain surface
-        self._origin = grid_origin #point of irigin on grid [0,0]
+        self._origin = grid_origin #point of origin on grid [0,0]
         self._spacing = cell_spacing #space between cells
         self._on_pick_callback = None #determines whether this object can be brushed on
 
@@ -31,7 +37,7 @@ class RayCast:
 
     def _world_to_hit(self,world_point) ->Optional[Tuple]:
         """
-        converts the point click coords to points on the terrain grid and returns the tuple
+        converts the point click coords to points on the terrain grid and returns the RayCasthit
         """
         x,y,z = world_point #point that is clicked
         #converts to points on the grif
@@ -43,8 +49,12 @@ class RayCast:
             raise ValueError(f"Grid values are not within bounds ,({row,col})")
             return None
 
-        #return tuple
-        return [(x,y,z),row,col]    
+        #return raycasthit
+        return RaycastHit(
+            world_position=(x, y, z),
+            cell_row=row,
+            cell_col=col,
+        ) 
 
     def _handle_pick(self , world_point):
         """PyVista gives us a world position; convert to grid points."""
