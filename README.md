@@ -7,7 +7,7 @@ Creating a 3D terrain visualization and soil editing tool that allows users to e
 # How to run program:
 
 1. Clone the repository
-2. Create a python virtual environment (python -m .venv venv)
+2. Create a python virtual environment (python -m venv .venv)
 3. Activate the virtual environment (.\venv\Scripts\activate)
 4. Install requirements.txt (py -m pip install -r requirements.txt)
 5. Run EarthSketch (pyhton run.py)

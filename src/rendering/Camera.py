@@ -1,447 +1,240 @@
 """
-MainWindow.py - Main application window integrating all EarthSketch components.
+Camera.py - 3D camera controls using PyVista.
+Purpose: Allow the user to rotate, zoom, and pan around the terrain.
 """
 
-import os
-from PySide6.QtWidgets import (
-    QApplication,
-    QMainWindow,
-    QWidget,
-    QPushButton,
-    QLabel,
-    QVBoxLayout,
-    QHBoxLayout,
-    QGroupBox,
-    QLineEdit,
-    QSlider,
-    QComboBox,
-    QFileDialog,
-    QMessageBox,
-)
-from PySide6.QtCore import Qt, QEvent, QTimer
-from PySide6.QtGui import QMouseEvent, QWheelEvent
-from pyvistaqt import QtInteractor
-
-# Import our project classes
-from ..core.Terrain import Terrain
-from ..core.TerrainLoader import TerrainLoader, TerrainLoadError
-from ..core.TerrainSaver import TerrainSaver, TerrainSaveError
-from ..rendering.Renderer import Renderer
-from ..rendering.Camera import Camera
-from ..rendering.RayCast import RayCast, RaycastHit
+import pyvista as pv
+import numpy as np
+from typing import Optional
+from ..core.Terrain import Terrain  
 
 
-class MainWindow(QMainWindow):
+class Camera:
+    """
+    Wraps a PyVista plotter's camera to provide high-level orbital controls.
+    """
 
-    def __init__(self):
-        super().__init__()
-
-        self.setWindowTitle("Earth Sketch 3D")
-        self.resize(1600, 1024)
-
-        # --- Initialise components to None ---
-        self.terrain: Terrain = None
-        self.renderer: Renderer = None
-        self.camera: Camera = None
-        self.raycast: RayCast = None
-
-        # --- Mouse state for camera controls ---
-        self.is_orbiting = False
-        self.is_panning = False
-        self.last_mouse_x = 0
-        self.last_mouse_y = 0
-
-        self.setup_ui()
-        self.setup_connections()
-        self.setup_mouse_events()
-
-    # UI Setup
-
-    def setup_ui(self):
-        # Main widget
-        central_widget = QWidget()
-        self.setCentralWidget(central_widget)
-
-        main_layout = QHBoxLayout()
-        central_widget.setLayout(main_layout)
-
-        #  Left Sidebar 
-        sidebar = QVBoxLayout()
-
-        # Title
-        title = QLabel("Earth Sketch 3D")
-        title.setStyleSheet("font-size: 24px; font-weight: bold;")
-        sidebar.addWidget(title)
-
-        subtitle = QLabel("Terrain Editor")
-        sidebar.addWidget(subtitle)
-
-        #  Painting Group 
-        paint_group = QGroupBox("Painting")
-        paint_layout = QVBoxLayout()
-
-        # Tool selection
-        tool_label = QLabel("Tool")
-        self.toolCombo = QComboBox()
-        self.toolCombo.addItems(["Raise", "Lower", "Smooth", "Flatten"])
-        paint_layout.addWidget(tool_label)
-        paint_layout.addWidget(self.toolCombo)
-
-        # Brush size slider
-        brush_size_label = QLabel("Brush Size")
-        self.brushSize = QSlider(Qt.Horizontal)
-        self.brushSize.setMinimum(1)
-        self.brushSize.setMaximum(100)
-        self.brushSize.setValue(25)
-
-        self.brushSizeValue = QLabel("25")
-        self.brushSize.valueChanged.connect(
-            lambda value: self.brushSizeValue.setText(str(value))
-        )
-
-        paint_layout.addWidget(brush_size_label)
-        paint_layout.addWidget(self.brushSize)
-        paint_layout.addWidget(self.brushSizeValue)
-
-        # Brush strength slider
-        strength_label = QLabel("Brush Strength")
-        self.brushStrength = QSlider(Qt.Horizontal)
-        self.brushStrength.setMinimum(1)
-        self.brushStrength.setMaximum(100)
-        self.brushStrength.setValue(50)
-
-        self.brushStrengthValue = QLabel("50")
-        self.brushStrength.valueChanged.connect(
-            lambda value: self.brushStrengthValue.setText(str(value))
-        )
-
-        paint_layout.addWidget(strength_label)
-        paint_layout.addWidget(self.brushStrength)
-        paint_layout.addWidget(self.brushStrengthValue)
-
-        paint_group.setLayout(paint_layout)
-        sidebar.addWidget(paint_group)
-
-        #  Terrain Controls 
-        terrain_group = QGroupBox("Terrain")
-        terrain_layout = QVBoxLayout()
-
-        self.btnGenerate = QPushButton("Generate New Terrain")
-        self.btnReset = QPushButton("Reset Terrain")
-
-        terrain_layout.addWidget(self.btnGenerate)
-        terrain_layout.addWidget(self.btnReset)
-
-        terrain_group.setLayout(terrain_layout)
-        sidebar.addWidget(terrain_group)
-
-        #  Terrain Name 
-        name_group = QGroupBox("Terrain Name")
-        name_layout = QVBoxLayout()
-
-        self.nameInput = QLineEdit()
-        self.nameInput.setPlaceholderText("Enter terrain name...")
-        name_layout.addWidget(self.nameInput)
-
-        name_group.setLayout(name_layout)
-        sidebar.addWidget(name_group)
-
-        #  Save / Load 
-        file_group = QGroupBox("Save / Load")
-        file_layout = QVBoxLayout()
-
-        self.btnSave = QPushButton("Save Terrain")
-        self.btnLoad = QPushButton("Load Terrain")
-
-        file_layout.addWidget(self.btnSave)
-        file_layout.addWidget(self.btnLoad)
-
-        file_group.setLayout(file_layout)
-        sidebar.addWidget(file_group)
-
-        # Push everything up
-        sidebar.addStretch()
-
-        # Sidebar widget
-        sidebar_widget = QWidget()
-        sidebar_widget.setLayout(sidebar)
-        sidebar_widget.setFixedWidth(280)
-
-        #  PyVista Viewport 
-        self.plotter = QtInteractor(self)
-        
-        #  Main Layout 
-        main_layout.addWidget(sidebar_widget)
-        main_layout.addWidget(self.plotter.interactor, 1)
-
-        #  Status Bar 
-        self.statusBar().showMessage("Ready - Load or generate a terrain")
-
-    # Connections
-
-    def setup_connections(self):
-        self.btnGenerate.clicked.connect(self.generate_terrain)
-        self.btnReset.clicked.connect(self.reset_terrain)
-        self.btnSave.clicked.connect(self.save_terrain)
-        self.btnLoad.clicked.connect(self.load_terrain)
-        self.toolCombo.currentTextChanged.connect(self.change_tool)
-
-    # Mouse Events (for Camera controls)
-
-    def setup_mouse_events(self):
-        """Connect mouse events to the plotter interactor."""
-        # PyVista's interactor gives us mouse events via Qt
-        self.plotter.interactor.installEventFilter(self)
-
-    def eventFilter(self, obj, event):
-        """Handle mouse events on the plotter."""
-        if obj == self.plotter.interactor:
-            # Use QEvent.Type constants (or the int constants)
-            if event.type() == QEvent.Type.MouseButtonPress:
-                self.mouse_press_event(event)
-                return True
-            elif event.type() == QEvent.Type.MouseMove:
-                self.mouse_move_event(event)
-                return True
-            elif event.type() == QEvent.Type.MouseButtonRelease:
-                self.mouse_release_event(event)
-                return True
-            elif event.type() == QEvent.Type.Wheel:
-                self.wheel_event(event)
-                return True
-        return super().eventFilter(obj, event)
-
-    def mouse_press_event(self, event: QMouseEvent):
-        """Handle mouse press: start orbiting or panning."""
-        if event.button() == Qt.LeftButton:
-            if event.modifiers() & Qt.ControlModifier:
-                # Ctrl + Left Click = Pan
-                self.is_panning = True
-            else:
-                # Left Click = Orbit
-                self.is_orbiting = True
-            self.last_mouse_x = event.position().x()
-            self.last_mouse_y = event.position().y()
-
-    def mouse_move_event(self, event):
-        """Handle mouse move: orbit, pan, or paint."""
-        if self.is_orbiting and self.camera is not None:
-            dx = event.position().x() - self.last_mouse_x
-            dy = event.position().y() - self.last_mouse_y
-            # Sensitivity: 0.3 degrees per pixel
-            self.camera.orbit(dx * 0.3, dy * 0.3)
-            self.last_mouse_x = event.position().x()
-            self.last_mouse_y = event.position().y()
-
-        elif self.is_panning and self.camera is not None:
-            dx = event.position().x() - self.last_mouse_x
-            dy = event.position().y() - self.last_mouse_y
-            self.camera.pan(dx * 0.1, dy * 0.1)
-            self.last_mouse_x = event.position().x()
-            self.last_mouse_y = event.position().y()
-
-    def mouse_release_event(self, event):
-        """Handle mouse release: stop orbiting/panning."""
-        if event.button() == Qt.LeftButton:
-            self.is_orbiting = False
-            self.is_panning = False
-
-    def wheel_event(self, event):
-        """Handle scroll wheel: zoom."""
-        if self.camera is not None:
-            # QWheelEvent returns angleDelta in eighths of a degree
-            delta = event.angleDelta().y() / 120  # Normalize to scroll steps
-            self.camera.zoom(delta * 0.5)  # Zoom speed
-
-    # Core Functions
-
-    def generate_terrain(self):
+    def __init__(self, plotter: pv.Plotter) -> None:
         """
-        Generate a simple terrain programmatically for testing.
-        This creates a 50x50 grid with a simple hill.
+        Initialise the camera controller with a PyVista plotter.
+
+        Args:
+            plotter: The PyVista render window (or QtInteractor) we control.
         """
-        self.statusBar().showMessage("Generating terrain...")
+        self.plotter = plotter
+        # Internal reference to PyVista's native camera object.
+        self._camera = plotter.camera
 
-        try:
-            # Create a 50x50 grid
-            width = 50
-            height = 50
-            spacing = 1.0
-            latitude = 0.0
+    # Private Helper Methods
 
-            # Build a simple hill in the center
-            import math
-            elevations = []
-            for row in range(height):
-                row_values = []
-                for col in range(width):
-                    # Distance from center
-                    dx = (col - width / 2) / (width / 2)
-                    dy = (row - height / 2) / (height / 2)
-                    # Simple Gaussian hill
-                    elev = 5.0 * math.exp(-(dx*dx + dy*dy) * 2.0)
-                    row_values.append(elev)
-                elevations.append(row_values)
-
-            # Create the Terrain object
-            self.terrain = Terrain(width, height, spacing, latitude, elevations)
-
-            # Set up renderer and camera
-            self._setup_visuals()
-
-            self.statusBar().showMessage(f"Terrain generated: {width}x{height}")
-
-        except Exception as e:
-            QMessageBox.critical(self, "Error", f"Failed to generate terrain: {e}")
-            self.statusBar().showMessage("Error generating terrain")
-
-    def reset_terrain(self):
-        """Reset the terrain (remove from view)."""
-        if self.renderer is not None:
-            # Remove the actor from the plotter
-            if self.renderer.actor is not None:
-                self.plotter.remove_actor(self.renderer.actor)
-                self.renderer.actor = None
-            self.renderer.terrain = None
-            self.renderer.mesh = None
-
-        self.terrain = None
+    def _apply_and_render(self) -> None:
+        """
+        Push the current camera settings to the plotter and redraw the scene.
+        This is called after every orbit, zoom, pan, or reset operation.
+        """
+        self.plotter.camera = self._camera
         self.plotter.render()
-        self.statusBar().showMessage("Terrain reset")
 
-    def load_terrain(self):
-        """Load a terrain from a .elv file."""
-        file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Load Terrain",
-            "",
-            "ELV Files (*.elv);;All Files (*)"
-        )
+    # Public Control Methods
 
-        if not file_path:
-            return
-
-        self.statusBar().showMessage(f"Loading terrain from {os.path.basename(file_path)}...")
-
-        try:
-            # Use TerrainLoader to load the file
-            self.terrain = TerrainLoader.load(file_path)
-
-            # Set up renderer and camera
-            self._setup_visuals()
-
-            self.statusBar().showMessage(f"Loaded: {os.path.basename(file_path)}")
-
-        except TerrainLoadError as e:
-            QMessageBox.critical(self, "Load Error", str(e))
-            self.statusBar().showMessage("Load failed")
-        except Exception as e:
-            QMessageBox.critical(self, "Unexpected Error", str(e))
-            self.statusBar().showMessage("Load failed")
-
-    def save_terrain(self):
-        """Save the current terrain to a .elv file."""
-        if self.terrain is None:
-            QMessageBox.warning(self, "No Terrain", "No terrain loaded to save.")
-            return
-
-        file_path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Save Terrain",
-            "",
-            "ELV Files (*.elv);;All Files (*)"
-        )
-
-        if not file_path:
-            return
-
-        self.statusBar().showMessage(f"Saving terrain to {os.path.basename(file_path)}...")
-
-        try:
-            # Use TerrainSaver to save the file
-            TerrainSaver.save_All(self.terrain, file_path)
-            self.statusBar().showMessage(f"Saved: {os.path.basename(file_path)}")
-
-        except TerrainSaveError as e:
-            QMessageBox.critical(self, "Save Error", str(e))
-            self.statusBar().showMessage("Save failed")
-        except Exception as e:
-            QMessageBox.critical(self, "Unexpected Error", str(e))
-            self.statusBar().showMessage("Save failed")
-
-    def change_tool(self, tool):
-        """Handle tool change from combo box."""
-        self.statusBar().showMessage(f"Selected tool: {tool}")
-
-    # Internal Setup Methods
-
-    def _setup_visuals(self):
+    def focus_on_terrain(self, terrain: Terrain) -> None:
         """
-        Set up the renderer and camera for the current terrain.
-        This is called after loading or generating a terrain.
+        Automatically position the camera to perfectly view the given terrain.
+
+        This calculates the center point (average X, Y, and elevation) and sets
+        the distance based on the terrain's physical size.
+
+        Args:
+            terrain: The Terrain object to focus on.
         """
-        if self.terrain is None:
+        # Calculate the physical width and height of the terrain in meters.
+        physical_width = terrain.width * terrain.spacing
+        physical_height = terrain.height * terrain.spacing
+
+        # Compute the center coordinates.
+        center_x = physical_width / 2.0
+        center_y = physical_height / 2.0
+
+        # Compute the average elevation to set the focal point's Z correctly.
+        flat_elevations = [val for row in terrain.elevations for val in row]
+        center_z = sum(flat_elevations) / len(flat_elevations)
+
+        # The focal point is the exact 3D point we want to look at.
+        focal_point = np.array([center_x, center_y, center_z])
+
+        # Set the distance based on the terrain size (add a 20% margin).
+        max_dimension = max(physical_width, physical_height)
+        distance = max_dimension * 0.8  # 0.8 multiplier gives a nice framing
+
+        # Define the default view angles (45° azimuth, 30° elevation).
+        azimuth_rad = np.radians(45.0)
+        elevation_rad = np.radians(30.0)
+
+        # Convert spherical coordinates to Cartesian to place the camera.
+        offset_x = distance * np.cos(elevation_rad) * np.sin(azimuth_rad)
+        offset_y = distance * np.cos(elevation_rad) * np.cos(azimuth_rad)
+        offset_z = distance * np.sin(elevation_rad)
+
+        # The camera position is the focal point plus the offset.
+        position = focal_point + np.array([offset_x, offset_y, offset_z])
+
+        # Apply the settings to the internal camera.
+        self._camera.position = tuple(position)
+        self._camera.focal_point = tuple(focal_point)
+        self._camera.up = (0.0, 0.0, 1.0)  # Z-axis is "up" in our world.
+
+        self._apply_and_render()
+
+    def orbit(self, delta_azimuth_deg: float, delta_elevation_deg: float) -> None:
+        """
+        Rotate the camera around the focal point.
+
+        Args:
+            delta_azimuth_deg: Horizontal mouse movement (in degrees).
+            delta_elevation_deg: Vertical mouse movement (in degrees).
+        """
+        # Get the current position and focal point.
+        position = np.array(self._camera.position)
+        focal_point = np.array(self._camera.focal_point)
+
+        # Vector from focal point to camera.
+        vector_from_center = position - focal_point
+        # Distance (radius) from focal point.
+        radius = np.linalg.norm(vector_from_center)
+
+        # Convert the vector to spherical coordinates (angles in radians).
+        azimuth = np.arctan2(vector_from_center[0], vector_from_center[1])
+        elevation = np.arcsin(vector_from_center[2] / radius)
+
+        # Apply the mouse delta (convert input degrees to radians).
+        azimuth += np.radians(delta_azimuth_deg)
+        elevation += np.radians(delta_elevation_deg)
+
+        # Clamp elevation to prevent the camera from flipping upside down.
+        # We keep it just inside the -90° and +90° range.
+        max_elevation = np.pi / 2.0 - 0.01
+        min_elevation = -np.pi / 2.0 + 0.01
+        elevation = np.clip(elevation, min_elevation, max_elevation)
+
+        # Convert the new spherical angles back to Cartesian coordinates.
+        offset_x = radius * np.cos(elevation) * np.sin(azimuth)
+        offset_y = radius * np.cos(elevation) * np.cos(azimuth)
+        offset_z = radius * np.sin(elevation)
+
+        # Compute the new absolute position.
+        new_position = focal_point + np.array([offset_x, offset_y, offset_z])
+
+        # Update the camera.
+        self._camera.position = tuple(new_position)
+        self._camera.focal_point = tuple(focal_point)  # Focal point stays fixed.
+        self._apply_and_render()
+
+    def zoom(self, amount: float) -> None:
+        """
+        Move the camera closer to or farther from the focal point.
+
+        Args:
+            amount: Positive value moves camera closer (zoom in).
+                    Negative value moves camera farther (zoom out).
+        """
+        position = np.array(self._camera.position)
+        focal_point = np.array(self._camera.focal_point)
+
+        # Direction vector from focal point to camera.
+        direction = position - focal_point
+        current_distance = np.linalg.norm(direction)
+
+        # Avoid division by zero.
+        if current_distance < 1e-6:
             return
 
-        # Create the renderer if it doesn't exist
-        if self.renderer is None:
-            self.renderer = Renderer(self.plotter)
+        # Calculate the new distance. 'amount' is scaled by 0.1 for smooth control.
+        scale_factor = 1.0 - amount * 0.1
+        new_distance = current_distance * scale_factor
 
-        # Set the terrain in the renderer
-        self.renderer.set_terrain(self.terrain)
+        # Prevent the camera from crossing through the focal point.
+        new_distance = max(new_distance, 1.0)
 
-        # Create the camera if it doesn't exist
-        if self.camera is None:
-            self.camera = Camera(self.plotter)
+        # Compute the new position by moving along the direction vector.
+        unit_direction = direction / current_distance
+        new_position = focal_point + (unit_direction * new_distance)
 
-        # Focus the camera on the terrain
-        self.camera.focus_on_terrain(self.terrain)
+        self._camera.position = tuple(new_position)
+        # Focal point remains unchanged.
+        self._apply_and_render()
 
-        # Update status
-        self.statusBar().showMessage(
-            f"Terrain: {self.terrain.width}x{self.terrain.height}, "
-            f"modified: {self.terrain.is_soil_modified}"
-        )
+    def pan(self, delta_x: float, delta_y: float) -> None:
+        """
+        Slide the camera and focal point together (like dragging the ground).
 
-    # Keyboard Shortcuts
+        Args:
+            delta_x: Horizontal pan amount (in arbitrary screen units).
+            delta_y: Vertical pan amount (in arbitrary screen units).
+        """
+        position = np.array(self._camera.position)
+        focal_point = np.array(self._camera.focal_point)
+        up_vector = np.array(self._camera.up)
 
-    def keyPressEvent(self, event):
-        """Handle keyboard shortcuts."""
-        if event.key() == Qt.Key_R:
-            # Reset camera
-            if self.camera is not None:
-                self.camera.reset()
-                self.statusBar().showMessage("Camera reset")
+        # View direction (from focal point to camera).
+        view_vector = position - focal_point
+        view_distance = np.linalg.norm(view_vector)
+        view_unit = view_vector / view_distance
 
-        elif event.key() == Qt.Key_1:
-            self.toolCombo.setCurrentIndex(0)
-        elif event.key() == Qt.Key_2:
-            self.toolCombo.setCurrentIndex(1)
-        elif event.key() == Qt.Key_3:
-            self.toolCombo.setCurrentIndex(2)
-        elif event.key() == Qt.Key_4:
-            self.toolCombo.setCurrentIndex(3)
+        # Calculate the "right" vector (perpendicular to view and up).
+        right_vector = np.cross(view_unit, up_vector)
+        # If view is perfectly aligned with up, use a fallback.
+        if np.linalg.norm(right_vector) < 1e-6:
+            right_vector = np.array([1.0, 0.0, 0.0])
+        right_unit = right_vector / np.linalg.norm(right_vector)
 
-        elif event.key() == Qt.Key_BracketLeft:
-            # Decrease brush size
-            new_size = max(1, self.brushSize.value() - 5)
-            self.brushSize.setValue(new_size)
+        # Calculate the camera's local "up" direction (perpendicular to view and right).
+        local_up_unit = np.cross(right_unit, view_unit)
 
-        elif event.key() == Qt.Key_BracketRight:
-            # Increase brush size
-            new_size = min(100, self.brushSize.value() + 5)
-            self.brushSize.setValue(new_size)
+        # Scale the pan speed based on distance (so panning feels consistent).
+        pan_speed = view_distance * 0.01
 
+        # Calculate the translation offset.
+        offset = (delta_x * right_unit + delta_y * local_up_unit) * pan_speed
+
+        # Move both the camera and the focal point by the same offset.
+        new_focal_point = focal_point + offset
+        new_position = position + offset
+
+        self._camera.focal_point = tuple(new_focal_point)
+        self._camera.position = tuple(new_position)
+        self._apply_and_render()
+
+    def reset(self) -> None:
+        """
+        Reset the camera to a fixed default position relative to the current focal point.
+        This places the camera 150 units away at a 45° azimuth and 30° elevation.
+        """
+        if self._camera.focal_point is not None:
+            focal_point = np.array(self._camera.focal_point)
         else:
-            super().keyPressEvent(event)
+            focal_point = np.array([0.0, 0.0, 0.0])
 
+        distance = 150.0
+        azimuth_rad = np.radians(45.0)
+        elevation_rad = np.radians(30.0)
 
-def main():
-    app = QApplication([])
-    window = MainWindow()
-    window.show()
-    app.exec()
+        offset_x = distance * np.cos(elevation_rad) * np.sin(azimuth_rad)
+        offset_y = distance * np.cos(elevation_rad) * np.cos(azimuth_rad)
+        offset_z = distance * np.sin(elevation_rad)
 
+        new_position = focal_point + np.array([offset_x, offset_y, offset_z])
 
-if __name__ == "__main__":
-    main()
+        self._camera.position = tuple(new_position)
+        self._camera.focal_point = tuple(focal_point)
+        self._camera.up = (0.0, 0.0, 1.0)  # Ensure Z remains "up".
+        self._apply_and_render()
+
+    # Optional: These methods are usually handled by PyVista internally,
+    # but we provide them for completeness if you ever write custom shaders.
+    def get_view_matrix(self) -> np.ndarray:
+        """Return the 4x4 view matrix (look-at matrix)."""
+        return self._camera.view_matrix
+
+    def get_projection_matrix(self) -> np.ndarray:
+        """Return the 4x4 projection matrix (perspective)."""
+        return self._camera.projection_matrix
