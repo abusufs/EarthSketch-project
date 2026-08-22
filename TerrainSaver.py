@@ -1,94 +1,49 @@
-'''Saves Terrain data back to .elv files'''
-from ctypes import Union
-from dataclasses import dataclass
 from pathlib import Path
+from typing import Union
 from Terrain import Terrain
 
-
-@dataclass
 class TerrainSaveError(Exception):
     pass
-      
+
 class TerrainSaver:
-    #Save all the data
-    def save_All(terrain :Terrain,file_path: Union[str,Path]) -> None:
-        #checking that the data us valid
-        if terrain.validate_soil_data():
-            lines =terrain.to_elv_format() #getting list of the data
-            
-            all_data = "\n".join(lines)
-            file_path = Path(file_path)
-            file_path.parent.mkdir(parents=True,exist_ok=True)#making directory if it doesn exist
-            try:
-                with open("Terrain_Data.elv", "w") as f:
-                    f.write(all_data)
-            except OSerror as e:
-                raise TerrainSaveError(f"Error writing file: {e}")
+    @staticmethod
+    def save_all(terrain: Terrain, file_path: Union[str, Path]) -> None:
+        """Save elevation + all soil data (sand, silt, clay, depth) to a .elv file."""
+        file_path = Path(file_path)
+        file_path.parent.mkdir(parents=True, exist_ok=True)
 
-            if not file_path.exists() or file_path.stat().st_size == 0:
-                raise TerrainSaveError(f"Save verification failed: {file_path} is missing or empty")
-        else:
-            print("Terrain data is invalid")
+        # Validate before saving
+        if not terrain.validate_soil_data():
+            raise TerrainSaveError("Terrain soil data is invalid – cannot save.")
 
-    def save_Elevation_Only(terrain :Terrain,file_path: Union[str,Path]) -> None:
-        if terrain.validate_soil_data():
-            lines =terrain.to_elv_format()
-            
+        lines = []
+        # Header: width height spacing latitude
+        lines.append(f"{terrain.width} {terrain.height} {terrain.spacing} {terrain.latitude}")
 
-            lines = lines[:1]
-            elv_only_data = "\n".join(lines)
-            file_path = Path(file_path)
-            file_path.parent.mkdir(parents=True,exist_ok=True)
-            try:
-                with open("Elevation_Data.elv", "w") as f:
-                    f.write(elv_only_data)
-            except OSerror as e:
-                raise TerrainSaveError(f"Error writing file: {e}")
+        # Write each band as a separate block, each with its own header line.
+        # We'll use a simple convention: a line with "BAND: <name>" before each grid.
+        # You can adapt this to whatever format you prefer.
+        bands = [
+            ("elevation", terrain.elevations),
+            ("sand", terrain.sand),
+            ("silt", terrain.silt),
+            ("clay", terrain.clay),
+            ("depth", terrain.depth),
+        ]
+        for name, grid in bands:
+            lines.append(f"BAND: {name}")
+            for row in grid:
+                lines.append(" ".join(f"{v:.2f}" for v in row))
 
-            if not file_path.exists() or file_path.stat().st_size == 0:
-                raise TerrainSaveError(f"Save verification failed: {file_path} is missing or empty")
-        else:
-            print("Terrain data is invalid")
+        all_data = "\n".join(lines)
+        try:
+            with open(file_path, "w") as f:
+                f.write(all_data)
+        except OSError as e:
+            raise TerrainSaveError(f"Error writing file: {e}")
 
+        # Verify
+        if not file_path.exists() or file_path.stat().st_size == 0:
+            raise TerrainSaveError(f"Save verification failed: {file_path} is missing or empty")
 
-    def save_Soil_Only(terrain :Terrain,file_path: Union[str,Path]) -> None:
-        if terrain.validate_soil_data():
-
-            lines =terrain.to_elv_format()
-            
-
-            lines = lines[0].append(lines[2:4])
-            soil_only_data = "\n".join(lines)
-            file_path = Path(file_path)
-            file_path.parent.mkdir(parents=True,exist_ok=True)
-            try:
-                with open("Soil_data.elv", "w") as f:
-                    f.write(soil_only_data)
-            except OSerror as e:
-                raise TerrainSaveError(f"Error writing file: {e}")
-
-            if not file_path.exists() or file_path.stat().st_size == 0:
-                raise TerrainSaveError(f"Save verification failed: {file_path} is missing or empty")
-        else:
-            print("Terrain data is invalid")
-
-    def save_Depth_Only(terrain :Terrain,file_path: Union[str,Path]) -> None:
-        if terrain.validate_soil_data():
-
-            lines =terrain.to_elv_format()
-            
-
-            lines = lines[0].append(lines[5])
-            soil_only_data = "\n".join(lines)
-            file_path = Path(file_path)
-            file_path.parent.mkdir(parents=True,exist_ok=True)
-            try:
-                with open("Depth_Data.elv", "w") as f:
-                    f.write(soil_only_data)
-            except OSerror as e:
-                raise TerrainSaveError(f"Error writing file: {e}")
-
-            if not file_path.exists() or file_path.stat().st_size == 0:
-                raise TerrainSaveError(f"Save verification failed: {file_path} is missing or empty")
-        else:
-            print("Terrain data is invalid")
+    # You can also add separate save functions if needed, but they would need a corresponding loader.
