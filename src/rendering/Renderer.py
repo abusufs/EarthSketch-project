@@ -6,17 +6,23 @@ import pyvista as pv # 3D rendering interface
 import numpy as np # fast arr computation
 from typing import Optional # allows for easy visual representstion
 from ..core.Terrain import Terrain # Terrain obj
+from pyvistaqt import QtInteractor #Qt widget for plotting
 
 
 class Renderer:
     """ Managing the PyVista mesh and its visual appearance. """
 
     def __init__(self, plot):
-        self.plot = plot # 3D placeholder
+        self.plot = QtInteractor() # 3D placeholder
         self.terrain: Optional[Terrain] = None # if not terrain then none
         self.mesh: Optional[pv.PolyData] = None # 3d data net made of  squares & points
         self.actor: Optional[pv.Actor] = None # actor=deafault model
 
+    @property
+    def interactor(self):
+        return self.plot.interactor
+
+    
     def set_terrain(self, terrain: Terrain) -> None:
         self.terrain = terrain
         # use elements of terrain to develop the rest
@@ -35,7 +41,7 @@ class Renderer:
 
         x_list = np.arange(width) * spacing # scaling arrs
         y_list = np.arange(height) * spacing
-        xx, yy = np.meshgrid(x_list, y_list, indexing='xy') # making 2d xx & yy tabless
+        xx, yy = np.meshgrid(x_list, y_list, indexing='xy') # making 2d xx & yy tables
         z = elev
 
         points = np.stack([xx, yy, z], axis=-1).reshape(-1, 3) # 3d points , flattened for mesh input
@@ -108,3 +114,11 @@ class Renderer:
         self._update_colours()
         self._add_to_plot()
 
+# Renderer.py — ADD this method to the class
+    def clear_terrain(self) -> None:
+        if self.actor is not None:
+            self.plot.remove_actor(self.actor)
+            self.actor = None
+        self.terrain = None
+        self.mesh = None
+        self.plot.render()

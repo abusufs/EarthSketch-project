@@ -28,7 +28,7 @@ from ..core.TerrainLoader import TerrainLoader, TerrainLoadError
 from ..core.TerrainSaver import TerrainSaver, TerrainSaveError
 from ..rendering.Renderer import Renderer
 from ..rendering.Camera import Camera
-from ..rendering.RayCast import RayCast, RaycastHit
+from ..rendering.RayCast import RayCast
 
 
 class MainWindow(QMainWindow):
