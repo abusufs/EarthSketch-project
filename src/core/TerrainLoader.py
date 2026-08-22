@@ -19,7 +19,7 @@ from typing import List, Union # for type hints
 from pathlib import Path # object-oriented path handling (cleaner than os.path)
 
 
-from Terrain import Terrain 
+from .Terrain import Terrain 
 
 class TerrainLoadError(Exception): # custom exception for terrain loading errors
     pass

@@ -1,7 +1,7 @@
 from typing import Optional,Tuple
 from dataclasses import dataclass
 import pyvista as pv
-from Terrain import Terrain
+from ..core.Terrain import Terrain
 
 
 @dataclass
@@ -32,7 +32,7 @@ class RayCast:
         self._on_pick_callback = on_pick # a method provided from outside classes mainly brush class
         self._plotter.enable_surface_point_picking( #pyvista call that activates the click to pick behaviour of the rendering window
             callback = self._handle_pick, #what pyvista calls anytime a click occurs
-            showmessage = False
+            showmessage = False,
             left_clicking = True)
 
     def _world_to_hit(self,world_point) ->Optional[Tuple]:
@@ -66,4 +66,4 @@ class RayCast:
         points,_ = self._mesh.ray_trace(origin,direction)
         if len(points) == 0:
             return None
-        return self._world_to_hit(point[0])
+        return self._world_to_hit(points[0])

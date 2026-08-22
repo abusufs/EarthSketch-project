@@ -23,12 +23,12 @@ from PySide6.QtGui import QMouseEvent, QWheelEvent
 from pyvistaqt import QtInteractor
 
 # Import our project classes
-from Terrain import Terrain
-from TerrainLoader import TerrainLoader, TerrainLoadError
-from TerrainSaver import TerrainSaver, TerrainSaveError
-from Renderer import Renderer
-from Camera import Camera
-from RayCast import RayCast, RaycastHit
+from ..core.Terrain import Terrain
+from ..core.TerrainLoader import TerrainLoader, TerrainLoadError
+from ..core.TerrainSaver import TerrainSaver, TerrainSaveError
+from ..rendering.Renderer import Renderer
+from ..rendering.Camera import Camera
+from ..rendering.RayCast import RayCast, RaycastHit
 
 
 class MainWindow(QMainWindow):
@@ -37,7 +37,7 @@ class MainWindow(QMainWindow):
         super().__init__()
 
         self.setWindowTitle("Earth Sketch 3D")
-        self.resize(1200, 800)
+        self.resize(1600, 1024)
 
         # --- Initialise components to None ---
         self.terrain: Terrain = None

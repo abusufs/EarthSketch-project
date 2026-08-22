@@ -2,7 +2,7 @@
 This class is a collection of validation methods for any soil data being loaded/saved/editted.
 """
 
-from src.core.exceptions import TerrainValidationError
+from .Exceptions import TerrainValidationError
 
 def validate_soil_percentages(sand: float, silt: float, clay: float) -> None:
 

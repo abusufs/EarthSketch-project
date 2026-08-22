@@ -5,7 +5,7 @@
 import pyvista as pv # 3D rendering interface
 import numpy as np # fast arr computation
 from typing import Optional # allows for easy visual representstion
-from Terrain import Terrain # Terrain obj
+from ..core.Terrain import Terrain # Terrain obj
 
 
 class Renderer:

@@ -1,6 +1,6 @@
 from pathlib import Path
 from typing import Union
-from Terrain import Terrain
+from .Terrain import Terrain
 
 class TerrainSaveError(Exception):
     pass
