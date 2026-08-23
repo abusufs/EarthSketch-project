@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
 )
 from PySide6.QtCore import Qt, QEvent, QTimer
 from PySide6.QtGui import QMouseEvent, QWheelEvent
-from pyvistaqt import QtInteractor
+
 
 # Import our project classes
 from ..core.Terrain import Terrain
@@ -168,11 +168,11 @@ class MainWindow(QMainWindow):
         sidebar_widget.setFixedWidth(280)
 
         #  PyVista Viewport 
-        self.plotter = QtInteractor(self)
+        self.renderer = Renderer(self)
         
         #  Main Layout 
         main_layout.addWidget(sidebar_widget)
-        main_layout.addWidget(self.plotter.interactor, 1)
+        main_layout.addWidget(self.renderer.interactor, 1)
 
         #  Status Bar 
         self.statusBar().showMessage("Ready - Load or generate a terrain")
@@ -191,11 +191,11 @@ class MainWindow(QMainWindow):
     def setup_mouse_events(self):
         """Connect mouse events to the plotter interactor."""
         # PyVista's interactor gives us mouse events via Qt
-        self.plotter.interactor.installEventFilter(self)
+        self.renderer.interactor.installEventFilter(self)
 
     def eventFilter(self, obj, event):
         """Handle mouse events on the plotter."""
-        if obj == self.plotter.interactor:
+        if obj == self.renderer.interactor:
             # Use QEvent.Type constants (or the int constants)
             if event.type() == QEvent.Type.MouseButtonPress:
                 self.mouse_press_event(event)
@@ -297,18 +297,13 @@ class MainWindow(QMainWindow):
 
     def reset_terrain(self):
         """Reset the terrain (remove from view)."""
-        if self.renderer is not None:
-            # Remove the actor from the plotter
-            if self.renderer.actor is not None:
-                self.plotter.remove_actor(self.renderer.actor)
-                self.renderer.actor = None
-            self.renderer.terrain = None
-            self.renderer.mesh = None
-
+        
+        # Remove the actor from the plotter
+        self.renderer.clear_terrain()
         self.terrain = None
-        self.plotter.render()
-        self.statusBar().showMessage("Terrain reset")
+        self.statusBar().showMessage("Terrain Reset")
 
+        
     def load_terrain(self):
         """Load a terrain from a .elv file."""
         file_path, _ = QFileDialog.getOpenFileName(
@@ -383,16 +378,12 @@ class MainWindow(QMainWindow):
         if self.terrain is None:
             return
 
-        # Create the renderer if it doesn't exist
-        if self.renderer is None:
-            self.renderer = Renderer(self.plotter)
-
         # Set the terrain in the renderer
         self.renderer.set_terrain(self.terrain)
 
         # Create the camera if it doesn't exist
         if self.camera is None:
-            self.camera = Camera(self.plotter)
+            self.camera = Camera(self.renderer.plot)
 
         # Focus the camera on the terrain
         self.camera.focus_on_terrain(self.terrain)

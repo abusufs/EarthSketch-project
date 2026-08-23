@@ -12,8 +12,8 @@ from pyvistaqt import QtInteractor #Qt widget for plotting
 class Renderer:
     """ Managing the PyVista mesh and its visual appearance. """
 
-    def __init__(self, plot):
-        self.plot = QtInteractor() # 3D placeholder
+    def __init__(self,parent = None):
+        self.plot = QtInteractor(parent) # 3D placeholder
         self.terrain: Optional[Terrain] = None # if not terrain then none
         self.mesh: Optional[pv.PolyData] = None # 3d data net made of  squares & points
         self.actor: Optional[pv.Actor] = None # actor=deafault model
@@ -114,7 +114,7 @@ class Renderer:
         self._update_colours()
         self._add_to_plot()
 
-# Renderer.py — ADD this method to the class
+# clear rendered view
     def clear_terrain(self) -> None:
         if self.actor is not None:
             self.plot.remove_actor(self.actor)
