@@ -53,7 +53,7 @@ class Renderer:
                 i1 = idx + 1
                 i2 = idx + width 
                 i3 = idx + width + 1
-                squares.extend([4, i0, i1, i2, i3]) # add each squarre to squareslist with number of corners in front
+                squares.extend([4, i0, i1, i3, i2]) # add each squarre to squareslist with number of corners in front
 
         self.mesh = pv.PolyData(points, squares)  # pyvista now builds the 3D mesh for us , using the points and squares
 
