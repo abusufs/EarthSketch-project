@@ -55,7 +55,13 @@ class Renderer:
                 i3 = idx + width + 1
                 squares.extend([4, i0, i1, i3, i2]) # add each squarre to squareslist with number of corners in front
 
-        self.mesh = pv.PolyData(points, squares)  # pyvista now builds the 3D mesh for us , using the points and squares
+        base_depth = 5.00
+        base_z = float(z.min()) - base_depth
+
+        trim_plane = pv.Plane(center=(x_list.mean(), y_list.mean(), base_z),direction=(0,0,1), i_size = y_list.max() *1.1,j_size = y_list.max() *1.1)
+
+        top_surface = pv.PolyData(points, squares)
+        self.mesh = top_surface.extrude_trim((0,0,-1),trim_plane, capping ="intersection")  # pyvista now builds the 3D mesh for us , using the points and squares
 
     def _compute_face_colours(self) -> np.ndarray:
         if self.terrain is None: 
