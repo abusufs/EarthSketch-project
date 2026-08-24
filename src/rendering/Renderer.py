@@ -17,6 +17,8 @@ class Renderer:
         self.terrain: Optional[Terrain] = None # if not terrain then none
         self.mesh: Optional[pv.PolyData] = None # 3d data net made of  squares & points
         self.actor: Optional[pv.Actor] = None # actor=deafault model
+        self.base_mesh: Optional[pv.PolyData] = None 
+        self.base_actor: Optional[pv.Actor] = None 
 
     @property
     def interactor(self):
@@ -26,7 +28,8 @@ class Renderer:
     def set_terrain(self, terrain: Terrain) -> None:
         self.terrain = terrain
         # use elements of terrain to develop the rest
-        self._build_mesh() 
+        self._build_mesh()
+        self._build_base()
         self._update_colours()
         self._add_to_plot()
 
@@ -55,13 +58,33 @@ class Renderer:
                 i3 = idx + width + 1
                 squares.extend([4, i0, i1, i3, i2]) # add each squarre to squareslist with number of corners in front
 
-        base_depth = 5.00
-        base_z = float(z.min()) - base_depth
+        
+        self.mesh = pv.PolyData(points, squares)  # pyvista now builds the 3D mesh for us , using the points and squares
 
-        trim_plane = pv.Plane(center=(x_list.mean(), y_list.mean(), base_z),direction=(0,0,1), i_size = y_list.max() *1.1,j_size = y_list.max() *1.1)
+    def _build_base(self) -> None:
+        """Build a solid block beneath the terrain surface, representing depth."""
+        if self.terrain is None or self.mesh is None:
+            return
 
-        top_surface = pv.PolyData(points, squares)
-        self.mesh = top_surface.extrude_trim((0,0,-1),trim_plane, capping ="intersection")  # pyvista now builds the 3D mesh for us , using the points and squares
+        width = self.terrain.width
+        height = self.terrain.height
+        spacing = self.terrain.spacing
+        elev = np.array(self.terrain.elevations, dtype=np.float32)
+        base_depth =5.0
+        base_z = float(elev.min())-base_depth
+
+        x_list = np.arange(width) * spacing
+        y_list = np.arange(height) * spacing
+
+        trim_plane = pv.Plane(
+            center=(x_list.mean(), y_list.mean(), base_z),
+            direction=(0, 0, 1),
+            i_size=x_list.max() * 1.1,
+            j_size=y_list.max() * 1.1,
+        )
+
+        self.base_mesh = self.mesh.extrude_trim((0, 0, -1), trim_plane, capping="intersection")
+
 
     def _compute_face_colours(self) -> np.ndarray:
         if self.terrain is None: 
@@ -103,6 +126,13 @@ class Renderer:
         if self.actor is not None:
             self.plot.remove_actor(self.actor) # remove old image
 
+        if self.base_actor is not None:
+            self.plot.remove_actor(self.base_actor) # remove old image
+
+        if self.base_mesh is None:
+                    return
+        self.base_actor = self.plot.add_mesh( self.base_mesh, color = '#6b4a2f', show_edges=False, smooth_shading=False,)
+
         self.actor = self.plot.add_mesh( self.mesh, scalars='RGB', rgb=True, show_edges=False, smooth_shading=True,) # smooth imaging, not showing edges
         
         self.plot.render() # push out new image
@@ -114,9 +144,14 @@ class Renderer:
         if self.actor is not None:
             self.plot.remove_actor(self.actor)
             self.actor = None
+        if self.base_actor is not None:
+            self.plot.remove_actor(self.base_actor)
+            self.base_actor = None
             
         self.mesh = None
+        self.base_mesh = None
         self._build_mesh()
+        self._build_base()
         self._update_colours()
         self._add_to_plot()
 
@@ -125,6 +160,10 @@ class Renderer:
         if self.actor is not None:
             self.plot.remove_actor(self.actor)
             self.actor = None
+        if self.base_actor is not None:
+            self.plot.remove_actor(self.base_actor)
+            self.base_actor = None
         self.terrain = None
         self.mesh = None
+        self.base_mesh = None
         self.plot.render()
