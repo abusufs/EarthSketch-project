@@ -6,7 +6,7 @@ from typing import Literal
 
 from .Brush import Brush, SoilType
 from ..rendering.Renderer import Renderer
-from ..rendering.RayCast import RaycastHit
+from .RayCast import RaycastHit
 from ..core.Terrain import Terrain
 
 
@@ -19,14 +19,8 @@ class BrushManager:
 
     def __init__(self, terrain: Terrain, renderer: Renderer) -> None:
         self.terrain = terrain
-        self.brush = Brush(terrain)
         self.renderer = renderer
-
-        self.brush = Brush(
-            terrain = terrain,
-            size = 1,
-            soilType = "sand"
-        )
+        self.brush = Brush(terrain = terrain)
 
     def paint(self, hit: RaycastHit) -> None:
         """
@@ -40,7 +34,7 @@ class BrushManager:
     def set_size(self, size):
         """Change the current brush size."""
 
-        self.brush.size(size)
+        self.brush.set_size(size)
 
     def set_soil_type(self, soilType):
         """Change the current soil type."""

@@ -6,7 +6,7 @@ from typing import Literal
 
 # Imports from our packages
 from ..core.Terrain import Terrain
-from ..rendering.RayCast import RayCast
+from .RayCast import RayCast
 
 SoilType = Literal["sand", "silt", "clay"]
 
@@ -32,7 +32,7 @@ class Brush:
     def set_soil_type(self, soilType: SoilType) -> None:
         """Set the soil type that the brush paints."""
 
-        if soilType not in (SoilType):
+        if soilType not in ("sand", "silt", "clay"):
             raise ValueError("Soil type must be either 'sand', 'silt', 'clay'.")
 
         self.soilType = soilType
@@ -48,14 +48,8 @@ class Brush:
 
         radius = self.size // 2
 
-        for row in range(
-            center_row - radius,
-            center_row + radius + 1,
-        ): 
-            for col in range(
-                center_col - radius,
-                center_col + radius + 1,
-            ):
+        for row in range(center_row - radius,center_row + radius + 1,): 
+            for col in range(center_col - radius,center_col + radius + 1,):
                 self._paint_cell(row, col)
 
     def _paint_cell(self, row: int, col: int) -> None:
@@ -70,12 +64,12 @@ class Brush:
             self.terrain.silt[row][col] = 0.0
             self.terrain.clay[row][col] = 0.0
 
-        elif self.soil_type == "silt":
+        elif self.soiltype == "silt":
             self.terrain.sand[row][col] = 0.0
             self.terrain.silt[row][col] = 100.0
             self.terrain.clay[row][col] = 0.0
 
-        elif self.soil_type == "clay":
+        elif self.soiltype == "clay":
             self.terrain.sand[row][col] = 0.0
             self.terrain.silt[row][col] = 0.0
             self.terrain.clay[row][col] = 100.0

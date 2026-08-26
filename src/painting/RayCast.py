@@ -41,13 +41,14 @@ class RayCast:
         """
         x,y,z = world_point #point that is clicked
         #converts to points on the grif
-        col = round((x-self._origin[0] / self._spacing)) 
-        row = round((y-self._origin[1] / self._spacing))
+        col = round((x-self._origin[0]) / self._spacin) 
+        row = round((y-self._origin[1]) / self._spacing)
 
         #check they are on the grid
-        if row<0 or col < 0 or row >= Terrain.getDimensions[0] or col >= Terrain.getDimensions[1]:
-            raise ValueError(f"Grid values are not within bounds ,({row,col})")
+        if row<0 or col < 0 or row >= Terrain.getDimensions()[0] or col >= Terrain.getDimensions()[1]:
             return None
+            
+            
 
         #return raycasthit
         return RaycastHit(
