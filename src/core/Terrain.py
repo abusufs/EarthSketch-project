@@ -338,7 +338,7 @@ class Terrain:
         return lines #return the list
 
 #Method for converting a matrix of data from terrain object into a single string
-    def toString(matrix: List[List[float]])-> str:
+    def toString(self,matrix: List[List[float]])-> str:
         height= len(matrix)#row length
         width = len(matrix[0])#column length
         string=""

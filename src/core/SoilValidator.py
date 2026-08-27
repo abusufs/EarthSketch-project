@@ -3,6 +3,7 @@ This class is a collection of validation methods for any soil data being loaded/
 """
 
 from .Exceptions import TerrainValidationError
+import Terrain
 
 def validate_soil_percentages(sand: float, silt: float, clay: float) -> None:
 
@@ -19,3 +20,4 @@ def validate_soil_percentages(sand: float, silt: float, clay: float) -> None:
 def validate_soil_depth(depth: float) -> None:
     if depth < 0:
         raise TerrainValidationError(f"Soil depth cannot be negative, got {depth}")
+

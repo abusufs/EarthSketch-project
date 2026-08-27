@@ -45,18 +45,12 @@ class RayCast:
         return self._world_to_hit(picker.GetPickPosition())
 
     def pick_at_ray(self, origin, direction) ->Optional[RaycastHit]:
+        points, _ = self._mesh.ray_trace(origin. direction)
+        if len(points) == 0:
+            return None
+        return self._world_to_hit(points[0])
 
-    def enable(self, on_pick):
-        """
-        Wire up PyVista's surface point picking.
-        on_pick: function that takes the point recieved fom the mouse click and does something with it
-                 (e.g. a function from the brush class).
-        """
-        self._on_pick_callback = on_pick # a method provided from outside classes mainly brush class
-        self._plotter.enable_surface_point_picking( #pyvista call that activates the click to pick behaviour of the rendering window
-            callback = self._handle_pick, #what pyvista calls anytime a click occurs
-            showmessage = False,
-            left_clicking = True)
+    
 
     def _world_to_hit(self,world_point) ->Optional[RaycastHit]:
         """
@@ -80,12 +74,7 @@ class RayCast:
             cell_col=col,
         ) 
 
-    def _handle_pick(self , world_point):
-        """PyVista gives us a world position; convert to grid points."""
-        hit = self._world_to_hit(world_point) #get point from clicking
-        if hit and self._on_pick_callback: #checks hit isnt empty and tehre is a function in on_pick_callback
-            self._on_pick_callback(hit) #calls chosen function on hit if true
-
+    
     def pick_at_ray(self,origin, direction):
         points,_ = self._mesh.ray_trace(origin,direction)
         if len(points) == 0:

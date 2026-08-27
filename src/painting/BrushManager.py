@@ -3,11 +3,12 @@ Coordinates brush interaction with the terrain and renderer.Is MainWindows only 
 """
 
 from typing import Literal
-
+from typing import Optional,Tuple
 from .Brush import Brush, SoilType
 from ..rendering.Renderer import Renderer
-from ..rendering.RayCast import RaycastHit
+import RayCast
 from ..core.Terrain import Terrain
+
 
 
 
@@ -23,7 +24,7 @@ class BrushManager:
         self.brush = Brush(terrain = terrain)
         self._last_cell: Optional[Tuple[int, int]] = None
 
-    def paint(self, hit: RayCast.RaycastHit) -> None:
+    def paint(self, hit: RayCast.RayCastHit) -> None:
         """
         Paint the terrain at the location returned by RayCast
         """

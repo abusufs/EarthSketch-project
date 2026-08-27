@@ -28,8 +28,8 @@ from ..core.TerrainLoader import TerrainLoader, TerrainLoadError
 from ..core.TerrainSaver import TerrainSaver, TerrainSaveError
 from ..rendering.Renderer import Renderer
 from ..rendering.Camera import Camera
-from ..rendering.RayCast import RayCast
-
+from ..painting.RayCast import RayCast
+from ..painting.BrushManager import BrushManager
 
 class MainWindow(QMainWindow):
 
@@ -44,12 +44,15 @@ class MainWindow(QMainWindow):
         self.renderer: Renderer = None
         self.camera: Camera = None
         self.raycast: RayCast = None
+        self.brush_manager: BrushManager = None  
 
         # --- Mouse state for camera controls ---
         self.is_orbiting = False
         self.is_panning = False
         self.last_mouse_x = 0
         self.last_mouse_y = 0
+        self.is_stroking = False                         
+        self.paint_mode = False           
 
         self.setup_ui()
         self.setup_connections()
@@ -95,9 +98,8 @@ class MainWindow(QMainWindow):
         self.brushSize.setValue(25)
 
         self.brushSizeValue = QLabel("25")
-        self.brushSize.valueChanged.connect(
-            lambda value: self.brushSizeValue.setText(str(value))
-        )
+        self.brushSize.valueChanged.connect(self._on_brush_size_size)
+    
 
         paint_layout.addWidget(brush_size_label)
         paint_layout.addWidget(self.brushSize)
@@ -121,6 +123,11 @@ class MainWindow(QMainWindow):
 
         paint_group.setLayout(paint_layout)
         sidebar.addWidget(paint_group)
+
+        self.paintModeToggle = QPushButton("Paint Mode: Off")
+        self.paintModeToggle.setCheckable(True)
+        self.paintModeToggle.toggled.connect(self.set_paint_mode)
+        paint_layout.addWidget(self.paintModeToggle)
 
         #  Terrain Controls 
         terrain_group = QGroupBox("Terrain")
@@ -214,6 +221,11 @@ class MainWindow(QMainWindow):
     def mouse_press_event(self, event: QMouseEvent):
         """Handle mouse press: start orbiting or panning."""
         if event.button() == Qt.LeftButton:
+            if self.paint_mode and self.brush_manager is not None and self.raycast is not None:
+                self.is_stroking = True
+                self._paint_at(event)
+                return
+
             if event.modifiers() & Qt.ControlModifier:
                 # Ctrl + Left Click = Pan
                 self.is_panning = True
@@ -225,6 +237,10 @@ class MainWindow(QMainWindow):
 
     def mouse_move_event(self, event):
         """Handle mouse move: orbit, pan, or paint."""
+        if self.paint_mode and self.is_stroking:
+            self._paint_at(event)
+            return
+
         if self.is_orbiting and self.camera is not None:
             dx = event.position().x() - self.last_mouse_x
             dy = event.position().y() - self.last_mouse_y
@@ -243,6 +259,10 @@ class MainWindow(QMainWindow):
     def mouse_release_event(self, event):
         """Handle mouse release: stop orbiting/panning."""
         if event.button() == Qt.LeftButton:
+            if self.is_stroking:
+                self.is_stroking =False
+                if self.brush_manager is not None:
+                    self.brush_manager.end_stroke()
             self.is_orbiting = False
             self.is_panning = False
 
@@ -301,6 +321,8 @@ class MainWindow(QMainWindow):
         # Remove the actor from the plotter
         self.renderer.clear_terrain()
         self.terrain = None
+        self.raycast = None           
+        self.brush_manager = None
         self.statusBar().showMessage("Terrain Reset")
 
         
@@ -364,9 +386,22 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Unexpected Error", str(e))
             self.statusBar().showMessage("Save failed")
 
+    def _paint_at(self,event: QMouseEvent) -> None:
+        x =int(event.position().x())
+        y=int(event.position().y())
+        hit = self.raycast.pick_at_screen(x,y)
+        if hit is None:
+            self.brush_Manager.paint(hit)
+
+
     def change_tool(self, tool):
         """Handle tool change from combo box."""
         self.statusBar().showMessage(f"Selected tool: {tool}")
+
+    def set_paint_mode(self, enabled: bool):
+        self.paint_mode = enabled
+        self.paintModeToggle.setText("Paint Mode: On" if enabled else "Paint Mode: Off")
+        self.statusBar().showMessage("Paint mode " + ("enabled — left-click to paint" if enabled else "disabled"))
 
     # Internal Setup Methods
 
@@ -388,11 +423,20 @@ class MainWindow(QMainWindow):
         # Focus the camera on the terrain
         self.camera.focus_on_terrain(self.terrain)
 
+        self.raycast = RayCast(plotter =self.renderer.plot, terrain_mesh =self.renderer.mesh,call_spacing = self.terrain.spacing, terrain=self.terrain)
+
+        self.brush_manager = BrushManager(terrain = self.terrain, renderer=self.renderer)
         # Update status
         self.statusBar().showMessage(
             f"Terrain: {self.terrain.width}x{self.terrain.height}, "
             f"modified: {self.terrain.is_soil_modified}"
         )
+    
+
+    def _on_brush_size_changed(self, value: int):
+        self.brushSizeValue.setText(str(value))
+        if self.brush_manager is not None:
+            self.brush_manager.set_size(value)
 
     # Keyboard Shortcuts
 

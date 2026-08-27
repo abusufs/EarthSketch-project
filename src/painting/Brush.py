@@ -6,7 +6,7 @@ from typing import Literal
 
 # Imports from our packages
 from ..core.Terrain import Terrain
-from .RayCast import RaycastHit
+from .RayCast import RayCastHit
 
 
 SoilType = Literal["sand", "silt", "clay"]
