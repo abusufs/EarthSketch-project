@@ -1,12 +1,12 @@
 """
-Coordinates brush interaction with the terrain and renderer.
+Coordinates brush interaction with the terrain and renderer.Is MainWindows only entry point for painting
 """
 
 from typing import Literal
 
 from .Brush import Brush, SoilType
 from ..rendering.Renderer import Renderer
-from .RayCast import RaycastHit
+from ..rendering.RayCast import RaycastHit
 from ..core.Terrain import Terrain
 
 
@@ -17,21 +17,30 @@ class BrushManager:
     operations to the terrain renderer.
     """
 
-    def __init__(self, terrain: Terrain, renderer: Renderer) -> None:
+    def __init__(self, terrain: Terrain, renderer: Renderer, raycast: RayCast) -> None:
         self.terrain = terrain
         self.renderer = renderer
         self.brush = Brush(terrain = terrain)
+        self._last_cell: Optional[Tuple[int, int]] = None
 
-    def paint(self, hit: RaycastHit) -> None:
+    def paint(self, hit: RayCast.RaycastHit) -> None:
         """
         Paint the terrain at the location returned by RayCast
         """
+        cell = (hit.cell_row, hit.cell_col)
+        if cell == self._last_cell:
+            return
+        self._last_cell = cell
         self.brush.paint(hit)
-
+        
         # Tells the renderer that the soil data has changed:
         self.renderer.update_colours()
 
-    def set_size(self, size):
+    def end_stroke(self) -> None:
+        """Call on mouse release to reset de-duplication for the next stroke"""
+        self._last_cell = None
+
+    def set_size(self, size: int):
         """Change the current brush size."""
 
         self.brush.set_size(size)
