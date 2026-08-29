@@ -98,7 +98,7 @@ class MainWindow(QMainWindow):
         self.brushSize.setValue(25)
 
         self.brushSizeValue = QLabel("25")
-        self.brushSize.valueChanged.connect(self._on_brush_size_size)
+        self.brushSize.valueChanged.connect(self._on_brush_size_changed)
     
 
         paint_layout.addWidget(brush_size_label)
@@ -386,13 +386,14 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Unexpected Error", str(e))
             self.statusBar().showMessage("Save failed")
 
-    def _paint_at(self,event: QMouseEvent) -> None:
-        x =int(event.position().x())
-        y=int(event.position().y())
-        hit = self.raycast.pick_at_screen(x,y)
-        if hit is None:
-            self.brush_Manager.paint(hit)
+    def _paint_at(self, event: QMouseEvent) -> None:
+        x = int(event.position().x())
+        y = int(event.position().y())
 
+        hit = self.raycast.pick_at_screen(x, y)
+
+        if hit is not None:
+            self.brush_manager.paint(hit)
 
     def change_tool(self, tool):
         """Handle tool change from combo box."""
@@ -423,11 +424,20 @@ class MainWindow(QMainWindow):
         # Focus the camera on the terrain
         self.camera.focus_on_terrain(self.terrain)
 
-        self.raycast = RayCast(plotter =self.renderer.plot, terrain_mesh =self.renderer.mesh,call_spacing = self.terrain.spacing, terrain=self.terrain)
+        self.raycast = RayCast(
+            plotter =self.renderer.plot, 
+            terrain_mesh =self.renderer.mesh,
+            cell_spacing = self.terrain.spacing,
+            terrain=self.terrain
+        )
 
-        self.brush_manager = BrushManager(terrain = self.terrain, renderer=self.renderer)
+        self.brush_manager = BrushManager(
+            terrain = self.terrain,
+            renderer=self.renderer
+        )
+        
         # Update status
-        self.statusBar().showMessage(
+        self.statusBar().showMessage(   
             f"Terrain: {self.terrain.width}x{self.terrain.height}, "
             f"modified: {self.terrain.is_soil_modified}"
         )

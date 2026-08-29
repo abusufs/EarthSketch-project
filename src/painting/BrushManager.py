@@ -1,12 +1,12 @@
 """
-Coordinates brush interaction with the terrain and renderer.Is MainWindows only entry point for painting
+Coordinates brush interaction with the terrain and renderer.This is MainWindows only entry point for painting
 """
 
 from typing import Literal
 from typing import Optional,Tuple
-from .Brush import Brush, SoilType
+from .Brush import Brush, SOIL_TYPES
 from ..rendering.Renderer import Renderer
-import RayCast
+from .RayCast import RayCast, RaycastHit
 from ..core.Terrain import Terrain
 
 
@@ -18,13 +18,13 @@ class BrushManager:
     operations to the terrain renderer.
     """
 
-    def __init__(self, terrain: Terrain, renderer: Renderer, raycast: RayCast) -> None:
+    def __init__(self, terrain: Terrain, renderer: Renderer) -> None:
         self.terrain = terrain
         self.renderer = renderer
         self.brush = Brush(terrain = terrain)
         self._last_cell: Optional[Tuple[int, int]] = None
 
-    def paint(self, hit: RayCast.RayCastHit) -> None:
+    def paint(self, hit: RaycastHit) -> None:
         """
         Paint the terrain at the location returned by RayCast
         """
@@ -54,6 +54,6 @@ class BrushManager:
         """Returns the current size of the brush."""
         return self.brush.size
 
-    def get_soil_type(self) -> SoilType:
+    def get_soil_type(self) -> SOIL_TYPES:
         """Return the currently selected soil type."""
         return self.brush.soilType

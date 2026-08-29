@@ -6,10 +6,10 @@ from typing import Literal
 
 # Imports from our packages
 from ..core.Terrain import Terrain
-from .RayCast import RayCastHit
+from .RayCast import RaycastHit
 
 
-SoilType = Literal["sand", "silt", "clay"]
+SOIL_TYPES = Literal["sand", "silt", "clay"]
 
 
 class Brush:
@@ -17,7 +17,7 @@ class Brush:
     Represents a painting brush that modifies soil composition on a Terrain object.
     """
 
-    def __init__(self, terrain: Terrain, size: int = 1, soilType: SoilType = "sand") -> None:
+    def __init__(self, terrain: Terrain, size: int = 1, soilType: SOIL_TYPES = "sand") -> None:
         self.terrain = terrain
         self.size = size
         self.soilType = soilType
@@ -30,7 +30,7 @@ class Brush:
 
         self.size = size
 
-    def set_soil_type(self, soilType: SoilType) -> None:
+    def set_soil_type(self, soilType: SOIL_TYPES) -> None:
         """Set the soil type that the brush paints."""
 
         if soilType not in ("sand", "silt", "clay"):
@@ -39,7 +39,7 @@ class Brush:
         self.soilType = soilType
 
 
-    def paint(self, hit: RayCastHit):
+    def paint(self, hit: RaycastHit):
         """
         Paint the terrain around the location that ws clicked.
         """
@@ -72,5 +72,4 @@ class Brush:
     def _is_valid_cell(self, row: int, col: int) -> bool:
         """Check whether a grid cell exists."""
 
-        return ( 0 <= row < self.terrain.height and 0 <= col < self.terrain.width
-        )
+        return ( 0 <= row < self.terrain.height and 0 <= col < self.terrain.width)

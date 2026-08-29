@@ -26,7 +26,7 @@ class RayCast:
 
     def pick_at_screen(self, x: int, y: int) -> Optional[RaycastHit]:
         """
-        guve whatever is under the given screen pixel and convert to grid points
+        guive whatever is under the given screen pixel and convert to grid points
 
         called by MainWindow on mouse press/move while painting
         """
