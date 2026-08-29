@@ -86,7 +86,7 @@ class MainWindow(QMainWindow):
         # Tool selection
         tool_label = QLabel("Tool")
         self.toolCombo = QComboBox()
-        self.toolCombo.addItems(["Raise", "Lower", "Smooth", "Flatten"])
+        self.toolCombo.addItems(["Sand", "Silt", "Clay"])
         paint_layout.addWidget(tool_label)
         paint_layout.addWidget(self.toolCombo)
 
@@ -105,12 +105,14 @@ class MainWindow(QMainWindow):
         paint_layout.addWidget(self.brushSize)
         paint_layout.addWidget(self.brushSizeValue)
 
+        """
         # Brush strength slider
         strength_label = QLabel("Brush Strength")
         self.brushStrength = QSlider(Qt.Horizontal)
         self.brushStrength.setMinimum(1)
         self.brushStrength.setMaximum(100)
         self.brushStrength.setValue(50)
+        
 
         self.brushStrengthValue = QLabel("50")
         self.brushStrength.valueChanged.connect(
@@ -120,7 +122,9 @@ class MainWindow(QMainWindow):
         paint_layout.addWidget(strength_label)
         paint_layout.addWidget(self.brushStrength)
         paint_layout.addWidget(self.brushStrengthValue)
+        """
 
+        # Paint Mode Toggle
         paint_group.setLayout(paint_layout)
         sidebar.addWidget(paint_group)
 

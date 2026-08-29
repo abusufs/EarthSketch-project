@@ -36,7 +36,7 @@ class TerrainSaver:
                 lines.append(" ".join(f"{v:.2f}" for v in row))
 
         all_data = "\n".join(lines)
-        try:
+        try: 
             with open(file_path, "w") as f:
                 f.write(all_data)
         except OSError as e:
