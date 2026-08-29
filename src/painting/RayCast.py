@@ -61,7 +61,8 @@ class RayCast:
         col = round((x-self._origin[0]) / self._spacing) 
         row = round((y-self._origin[1]) / self._spacing)
 
-        dim = self.terrain.getDimensions()
+        dim = self._terrain.getDimensions()
+
 
         #check they are on the grid
         if row<0 or col < 0 or col >= dim[0] or row >= dim[1]:
