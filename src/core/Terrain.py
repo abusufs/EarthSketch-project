@@ -6,7 +6,8 @@ latitude and elevation values) as well as soil properties of a terrain together.
 from dataclasses import dataclass
 import numpy as np
 from typing import List, Tuple, Optional
-
+from .SoilValidator import SoilValidator 
+from .Exceptions import TerrainValidationError
 
 @dataclass
 class Terrain:
@@ -29,7 +30,7 @@ class Terrain:
         for val in row: # check for invalid elevation vals
                 if not isinstance(val, (int, float)): # make sure all values are numbers
                     raise TypeError(f'Elevation value must be numeric, got {type(val)}')
-                
+                    
         self.width = width  # width in grid cells
         self.height = height  # height in grid cells
         self.latitude = latitude  # location in degrees
@@ -108,9 +109,7 @@ class Terrain:
         # validation of percentages, physical law says sand+silt+clay = 100
         # if they dont sum to 100, data is invalid
         
-        total = sand + silt + clay
-        if abs(total - 100.0) > 0.01: # check if sum is 100 (with tolerance)
-            raise ValueError(f"Soil percentages must sum to 100, got {total}") # handles floating point
+        SoilValidator.validate_soil_percentages(sand, clay, silt)
         
         # clamp percentages to valid range
         sand = max(0.0, min(100.0, sand))
@@ -133,9 +132,7 @@ class Terrain:
     def set_soil_depth(self, row: int, col: int, depth: float) -> None: # set siol depth in meters
         self._validate_coordinates(row, col)
         
-        if depth < 0:
-            raise ValueError(f"Soil depth cannot be negative, got {depth}")
-        # depth cant be negative because soil cant go above ground
+        SoilValidator.validate_soil_depth(row, col) # depth cant be negative because soil cant go above ground
         
         self.depth[row][col] = depth # update depth
         
@@ -205,31 +202,22 @@ class Terrain:
     
     def validate_soil_data(self) -> bool: # check if all soil data is valid
         # user might have painted weird values, this catches it
-        
-        for row in range(self.height):
-            for col in range(self.width):
-                # loop through every cell in the grid
-                
-                sand = self.sand[row][col]
-                silt = self.silt[row][col]
-                clay = self.clay[row][col]
-                depth = self.depth[row][col]
-                # get current values
-                
-                # check percentages are in valid range
-                if not (0 <= sand <= 100 and 0 <= silt <= 100 and 0 <= clay <= 100): # if any percentage is outside 0-100, invalid
-                    return False
-                
-                # check they sum to 100 (with tolerance)
-                if abs(sand + silt + clay - 100.0) > 0.01:
-                    return False
-                # if sum isnt 100, data invalid
-                
-                # check depth is non-negative
-                if depth < 0:
-                    return False
-        
-        return True # all checks were passed
+        try:
+            for row in range(self.height):
+                for col in range(self.width):
+                    # loop through every cell in the grid
+                    
+                    SoilValidator.validate_soil_data(
+                        sand = self.sand[row][col],
+                        silt = self.silt[row][col],
+                        clay = self.clay[row][col],
+                        depth = self.depth[row][col]
+                    )                
+
+            
+            return True # all checks were passed
+        except TerrainValidationError:
+            return False
        
     
     # Statistics - useful for later analysis
