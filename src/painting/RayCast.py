@@ -43,13 +43,6 @@ class RayCast:
             return None  # clicked on empty space, not the terrain — not an error
 
         return self._world_to_hit(picker.GetPickPosition())
-
-    def pick_at_ray(self, origin, direction) ->Optional[RaycastHit]:
-        points, _ = self._mesh.ray_trace(origin. direction)
-        if len(points) == 0:
-            return None
-        return self._world_to_hit(points[0])
-
     
 
     def _world_to_hit(self,world_point) ->Optional[RaycastHit]:

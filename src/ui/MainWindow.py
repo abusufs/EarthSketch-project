@@ -401,7 +401,7 @@ class MainWindow(QMainWindow):
 
     def change_tool(self, tool):
         """Handle tool change from combo box."""
-        print(f"[DEBUG] change_tool called with: {tool!r} -> lower: {tool.lower()!r}")
+        #print(f"[DEBUG] change_tool called with: {tool!r} -> lower: {tool.lower()!r}")
         self.statusBar().showMessage(f"Selected tool: {tool}")
         if self.brush_manager is not None: #ensures brushmanager isnt empty
             self.brush_manager.set_soil_type(tool.lower()) #changes to what soil is chosen
