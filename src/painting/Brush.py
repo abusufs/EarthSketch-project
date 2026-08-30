@@ -37,6 +37,7 @@ class Brush:
             raise ValueError("Soil type must be either 'sand', 'silt', 'clay'.")
 
         self.soilType = soilType
+        #print(f"[DEBUG] Brush.soilType is now: {self.soilType!r}")
 
 
     def paint(self, hit: RaycastHit):
@@ -59,6 +60,7 @@ class Brush:
         # Checks if cell is inside the terrain.
         if not self._is_valid_cell(row, col):
             return
+        #print(f"[DEBUG] _paint_cell using self.soilType={self.soilType!r} at ({row},{col})")
 
         if self.soilType == "sand":
             self.terrain.set_soil_texture(row, col, sand=100.0, silt=0.0, clay=0.0)

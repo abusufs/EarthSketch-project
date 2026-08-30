@@ -401,7 +401,10 @@ class MainWindow(QMainWindow):
 
     def change_tool(self, tool):
         """Handle tool change from combo box."""
+        print(f"[DEBUG] change_tool called with: {tool!r} -> lower: {tool.lower()!r}")
         self.statusBar().showMessage(f"Selected tool: {tool}")
+        if self.brush_manager is not None: #ensures brushmanager isnt empty
+            self.brush_manager.set_soil_type(tool.lower()) #changes to what soil is chosen
 
     def set_paint_mode(self, enabled: bool):
         self.paint_mode = enabled
@@ -439,6 +442,8 @@ class MainWindow(QMainWindow):
             terrain = self.terrain,
             renderer=self.renderer
         )
+        self.brush_manager.set_size(self.brushSize.value())
+        self.brush_manager.set_soil_type(self.toolCombo.currentText().lower())
         
         # Update status
         self.statusBar().showMessage(   
@@ -468,8 +473,7 @@ class MainWindow(QMainWindow):
             self.toolCombo.setCurrentIndex(1)
         elif event.key() == Qt.Key_3:
             self.toolCombo.setCurrentIndex(2)
-        elif event.key() == Qt.Key_4:
-            self.toolCombo.setCurrentIndex(3)
+        
 
         elif event.key() == Qt.Key_BracketLeft:
             # Decrease brush size
