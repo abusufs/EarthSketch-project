@@ -33,9 +33,10 @@ class TerrainSaver:
         for name, grid in bands:
             lines.append(f"BAND: {name}")
             for row in grid:
-                lines.append(" ".join(f"{v:.2f}" for v in row))
+                lines.append(" ".join(f"{v:.3f}" for v in row))
 
         all_data = "\n".join(lines)
+
         try: 
             with open(file_path, "w") as f:
                 f.write(all_data)

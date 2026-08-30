@@ -31,16 +31,16 @@ class RayCast:
         called by MainWindow on mouse press/move while painting
         """
     
-        picker = self._plotter.picker
-        interactor = self._plotter.iren.interactor
+        picker = self._plotter.picker #get PyVistas VTK picker engine 
+        interactor = self._plotter.iren.interactor# as well as the window interactor
 
-        window_height = interactor.GetSize()[1]
-        vtk_y = window_height - y
+        window_height = interactor.GetSize()[1] #gets windows height
+        vtk_y = window_height - y #flips the screen coordinates as top-left is (0,0) while bottom-left is (0,0) for VTK
 
-        picker.Pick(x, vtk_y, 0, self._plotter.renderer)
+        picker.Pick(x, vtk_y, 0, self._plotter.renderer) #Runs pick calc at th screen pixel
 
         if picker.GetActor() is None:
-            return None  # clicked on empty space, not the terrain — not an error
+            return None  # check if clicked on empty space
 
         return self._world_to_hit(picker.GetPickPosition())
     

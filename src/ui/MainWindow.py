@@ -380,7 +380,7 @@ class MainWindow(QMainWindow):
 
         try:
             # Use TerrainSaver to save the file
-            TerrainSaver.save_All(self.terrain, file_path)
+            TerrainSaver.save_all(self.terrain, file_path)
             self.statusBar().showMessage(f"Saved: {os.path.basename(file_path)}")
 
         except TerrainSaveError as e:
