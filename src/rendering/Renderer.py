@@ -85,26 +85,17 @@ class Renderer:
 
         self.base_mesh = self.mesh.extrude_trim((0, 0, -1), trim_plane, capping="intersection")
 
-
     def _compute_face_colours(self) -> np.ndarray:
-        if self.terrain is None: 
+        if self.terrain is None:
             return np.empty((0, 3), dtype=np.float32)
 
-        sand = np.array(self.terrain.sand, dtype=np.float32) # convert the soil percentages spreadhseet to numpy arrs snd give the the soil 
+        sand = np.array(self.terrain.sand, dtype=np.float32)
         silt = np.array(self.terrain.silt, dtype=np.float32)
         clay = np.array(self.terrain.clay, dtype=np.float32)
 
-        height, width = sand.shape  # sand is (height, width) 
-        no_cells = (height - 1) * (width - 1) # no_cells = no. of cells in  2d grid
-        
-        colours = np.empty((no_cells, 3), dtype=np.float32)
-
-        cell_index = 0
-        for row in range(height - 1):
-            for col in range(width - 1):
-                colours[cell_index] = [sand[row, col] / 100.0, silt[row, col] / 100.0, clay[row, col] / 100.0,]
-                cell_index += 1
-        return colours
+        # use top-left corner of each cell, vectorized over the whole grid
+        colours = np.stack([sand[:-1, :-1], silt[:-1, :-1], clay[:-1, :-1]], axis=-1) / 100.0
+        return colours.reshape(-1, 3).astype(np.float32)
 
     def _update_colours(self) -> None:
         if self.mesh is None or self.terrain is None:
@@ -118,6 +109,25 @@ class Renderer:
         
         if self.actor is not None:
             self.plot.render()
+
+    def update_colours_region(self, row_min, row_max, col_min, col_max) -> None:
+        """Updates a region of painted cells/"""
+        if self.mesh is None or self.terrain is None:
+            return
+        sand = np.array(self.terrain.sand, dtype=np.float32)
+        silt = np.array(self.terrain.silt, dtype=np.float32)
+        clay = np.array(self.terrain.clay, dtype=np.float32)
+        width = self.terrain.width
+
+        rgb = self.mesh.cell_data['RGB']  # flat (n_cells, 3) view, reshape logically
+        for row in range(row_min, min(row_max, self.terrain.height - 1)):
+            idx0 = row * (width - 1) + col_min
+            idx1 = row * (width - 1) + min(col_max, width - 1)
+            rgb[idx0:idx1] = np.stack(
+                [sand[row, col_min:col_max], silt[row, col_min:col_max], clay[row, col_min:col_max]],
+                axis=-1
+            ) / 100.0
+        self.plot.render()        
 
     def _add_to_plot(self) -> None:
         if self.mesh is None:

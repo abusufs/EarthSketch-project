@@ -2,7 +2,7 @@
 Handles applying soil type to terrain cells.
 """
 
-from typing import Literal
+from typing import Literal, Tuple
 
 # Imports from our packages
 from ..core.Terrain import Terrain
@@ -40,19 +40,25 @@ class Brush:
         #print(f"[DEBUG] Brush.soilType is now: {self.soilType!r}")
 
 
-    def paint(self, hit: RaycastHit):
+    def paint(self, hit: RaycastHit) -> Tuple[int, int, int, int]:
         """
-        Paint the terrain around the location that ws clicked.
+        Paint the terrain around the location that was clicked.
+        Returns (row_min, row_max, col_min, col_max) — row_max/col_max exclusive.
         """
-
         center_row = hit.cell_row
         center_col = hit.cell_col
-
         radius = self.size // 2
 
-        for row in range(center_row - radius,center_row + radius + 1,): 
-            for col in range(center_col - radius,center_col + radius + 1,):
+        row_min = center_row - radius
+        row_max = center_row + radius + 1
+        col_min = center_col - radius
+        col_max = center_col + radius + 1
+
+        for row in range(row_min, row_max):
+            for col in range(col_min, col_max):
                 self._paint_cell(row, col)
+
+        return row_min, row_max, col_min, col_max
 
     def _paint_cell(self, row: int, col: int) -> None:
         """Paint a single terrain cell."""

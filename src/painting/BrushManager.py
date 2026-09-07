@@ -10,8 +10,6 @@ from .RayCast import RayCast, RaycastHit
 from ..core.Terrain import Terrain
 
 
-
-
 class BrushManager:
     """
     Manages the currently active brush and connects painting
@@ -25,17 +23,13 @@ class BrushManager:
         self._last_cell: Optional[Tuple[int, int]] = None
 
     def paint(self, hit: RaycastHit) -> None:
-        """
-        Paint the terrain at the location returned by RayCast
-        """
         cell = (hit.cell_row, hit.cell_col)
         if cell == self._last_cell:
             return
         self._last_cell = cell
-        self.brush.paint(hit)
-        
-        # Tells the renderer that the soil data has changed:
-        self.renderer.update_colours()
+
+        row_min, row_max, col_min, col_max = self.brush.paint(hit)
+        self.renderer.update_colours_region(row_min, row_max, col_min, col_max)
 
     def end_stroke(self) -> None:
         """Call on mouse release to reset de-duplication for the next stroke"""
@@ -43,7 +37,6 @@ class BrushManager:
 
     def set_size(self, size: int):
         """Change the current brush size."""
-
         self.brush.set_size(size)
 
     def set_soil_type(self, soilType):
