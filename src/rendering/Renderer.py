@@ -110,24 +110,40 @@ class Renderer:
         if self.actor is not None:
             self.plot.render()
 
-    def update_colours_region(self, row_min, row_max, col_min, col_max) -> None:
-        """Updates a region of painted cells/"""
+    def update_colours_region(self, row_min: int, row_max: int, col_min: int, col_max: int) -> None:
+        """Update cell RGB data only for the affected rows/cols (col_max/row_max exclusive)."""
         if self.mesh is None or self.terrain is None:
             return
-        sand = np.array(self.terrain.sand, dtype=np.float32)
-        silt = np.array(self.terrain.silt, dtype=np.float32)
-        clay = np.array(self.terrain.clay, dtype=np.float32)
-        width = self.terrain.width
 
-        rgb = self.mesh.cell_data['RGB']  # flat (n_cells, 3) view, reshape logically
-        for row in range(row_min, min(row_max, self.terrain.height - 1)):
-            idx0 = row * (width - 1) + col_min
-            idx1 = row * (width - 1) + min(col_max, width - 1)
-            rgb[idx0:idx1] = np.stack(
-                [sand[row, col_min:col_max], silt[row, col_min:col_max], clay[row, col_min:col_max]],
-                axis=-1
-            ) / 100.0
-        self.plot.render()        
+        width = self.terrain.width
+        height = self.terrain.height
+
+        # Clamp
+        r0 = max(0, row_min)
+        r1 = min(row_max, height - 1)   # cell grid has height-1 rows
+        c0 = max(0, col_min)
+        c1 = min(col_max, width - 1)    # cell grid has width-1 cols
+
+        if r0 >= r1 or c0 >= c1:
+            return
+
+        # Slice the Python lists first (cheap), THEN convert only that slice to numpy
+        sand = np.array([row[c0:c1] for row in self.terrain.sand[r0:r1]], dtype=np.float32)
+        silt = np.array([row[c0:c1] for row in self.terrain.silt[r0:r1]], dtype=np.float32)
+        clay = np.array([row[c0:c1] for row in self.terrain.clay[r0:r1]], dtype=np.float32)
+
+        row_width = c1 - c0
+        region = (np.stack([sand, silt, clay], axis=-1) / 100.0).reshape(-1, 3).astype(np.float32)
+
+        rgb = self.mesh.cell_data['RGB']
+        cells_per_row = width - 1
+        for i, row in enumerate(range(r0, r1)):
+            idx0 = row * cells_per_row + c0
+            idx1 = idx0 + row_width
+            rgb[idx0:idx1] = region[i * row_width:(i + 1) * row_width]
+
+        if self.actor is not None:
+            self.plot.render()      
 
     def _add_to_plot(self) -> None:
         if self.mesh is None:
