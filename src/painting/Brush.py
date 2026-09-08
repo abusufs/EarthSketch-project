@@ -42,8 +42,9 @@ class Brush:
 
     def paint(self, hit: RaycastHit) -> Tuple[int, int, int, int]:
         """
-        Paint the terrain around the location that was clicked.
-        Returns (row_min, row_max, col_min, col_max) — row_max/col_max exclusive.
+        Paint the terrain in a circular area around the clicked location.
+        Returns (row_min, row_max, col_min, col_max) — row_max/col_max exclusive,
+        describing the bounding box of the circle (for renderer updates).
         """
         center_row = hit.cell_row
         center_col = hit.cell_col
@@ -54,9 +55,14 @@ class Brush:
         col_min = center_col - radius
         col_max = center_col + radius + 1
 
+        radius_sq = radius * radius
+
         for row in range(row_min, row_max):
+            dr = row - center_row
             for col in range(col_min, col_max):
-                self._paint_cell(row, col)
+                dc = col - center_col
+                if dr * dr + dc * dc <= radius_sq: 
+                    self._paint_cell(row, col)
 
         return row_min, row_max, col_min, col_max
 
