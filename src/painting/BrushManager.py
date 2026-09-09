@@ -23,22 +23,6 @@ class BrushManager:
         self._last_cell: Optional[Tuple[int, int]] = None
 
     def paint(self, hit: RaycastHit) -> None:
-<<<<<<< HEAD
-        """
-        Paint the terrain at the location returned by RayCast
-        """
-        if hit is None:
-                    return
-
-        cell = (hit.cell_row, hit.cell_col) #gets grid coord from hit object
-        if cell == self._last_cell: #exits of mouse is hovering over same spot
-            return
-        self._last_cell = cell #update last cell
-        self.brush.paint(hit)
-        
-        # Tells the renderer that the soil data has changed:
-        self.renderer.update_colours()
-=======
         cell = (hit.cell_row, hit.cell_col)
         if cell == self._last_cell:
             return
@@ -46,7 +30,6 @@ class BrushManager:
 
         row_min, row_max, col_min, col_max = self.brush.paint(hit)
         self.renderer.update_colours_region(row_min, row_max, col_min, col_max)
->>>>>>> 2dbb516b565186a833af1e439a984a69f3d974e2
 
     def end_stroke(self) -> None:
         """Resets the tracking variable when the mouse button is released"""
