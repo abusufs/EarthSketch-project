@@ -418,7 +418,7 @@ class MainWindow(QMainWindow):
 
         self.raycast = RayCast(
             plotter =self.renderer.plot, 
-            terrain_mesh =self.renderer.mesh,
+            
             cell_spacing = self.terrain.spacing,
             terrain=self.terrain
         )

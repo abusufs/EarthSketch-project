@@ -38,7 +38,7 @@ class RayCast:
         """
         origin,direction =self._screen_to_ray(x,y)
         world_point = self._intersect_heightfield(origin, direction)
-        return self._world_to_hit(world_point) if world_point else None
+        return self._world_to_hit(world_point) if world_point is not None else None
     
 
     def _world_to_hit(self,world_point) ->Optional[RaycastHit]:
@@ -72,10 +72,8 @@ class RayCast:
         alternative ray-tracing hit test that casts straight line from a 3d origin point to see
         where ot hits the target
         """
-        points,_ = self._mesh.ray_trace(origin,direction)
-        if len(points) == 0:
-            return None
-        return self._world_to_hit(points[0])
+        world_point = self._intersect_heightfield(origin, direction)
+        return self._world_to_hit(world_point) if world_point is not None else None
 
     def normalize(self,v: np.ndarray) -> np.ndarray:
         return v / np.linalg.norm(v)
@@ -109,7 +107,7 @@ class RayCast:
         gx, gy = x / self._spacing, y / self._spacing        # world coords -> fractional grid coords
         x0, y0 = int(np.floor(gx)), int(np.floor(gy))   # which cell contains this point
 
-        if not(0 < x0 <= W-1) and not(0 < y0 < H-1) :
+        if x0 < 0 or y0 < 0 or x0 >= W - 1 or y0 >= H - 1:
             return None
         
         tx, ty = gx - x0, gy - y0                # fractional position *within* that cell, both in [0,1)
@@ -136,10 +134,19 @@ class RayCast:
                 return None                           # this axis rules out any overlap — box missed
         return t_enter, t_exit
 
-    def intersect_heightfield(self,origin,direction):
+    def _intersect_heightfield(self,origin,direction):
+        result = self.ray_aabb(origin, direction, self._box_min, self._box_max)
+        if result is None:
+            return None                     # can't possibly hit — skip the DDA loop entirely
+        t_enter, t_exit = result
+        
+        t = max(t_enter, 0)                 # don't bother marching before the box even starts
+        t_max = t_exit 
+        entry_point = origin + direction * t
+
         W,H = self._terrain.getDimensions()
-        gx,gy = origin[0]/self._spacing,origin[1]/self._spacing
-        cell_x,cell_y = np.floor(gx),np.floor(gy)
+        gx,gy = entry_point[0]/self._spacing,entry_point[1]/self._spacing
+        cell_x,cell_y = int(np.floor(gx)),int(np.floor(gy))
 
         step_x =1 if direction[0] >0 else -1
         step_y = 1 if direction[1] >0 else -1
@@ -148,21 +155,15 @@ class RayCast:
         boundary_y = cell_y + (1 if step_y > 0 else 0)
         
 
-        t_max_x =np.inf if direction[0]==0 else (boundary_x - gx) / direction[0] * self._spacing
-        t_max_y=np.inf if direction[1]==0 else(boundary_y - gy) / direction[1] * self._spacing
+        t_max_x =np.inf if direction[0]==0 else t+(boundary_x - gx) / direction[0] * self._spacing
+        t_max_y=np.inf if direction[1]==0 else t+(boundary_y - gy) / direction[1] * self._spacing
         t_delta_x = np.inf if direction[0]==0 else self._spacing/ np.abs(direction[0])
         t_delta_y = np.inf if direction[1]==0 else self._spacing/ np.abs(direction[1])
 
-        t=0
-        result = self.ray_aabb(origin, direction, self._box_min, self._box_max)
-        if result is None:
-            return None                     # can't possibly hit — skip the DDA loop entirely
-        t_enter, t_exit = result
-
-        t = max(t_enter, 0)                 # don't bother marching before the box even starts
-        t_max = t_exit 
+           
+        
         while t < t_max:
-            if  (0 <= cell_y < H) and  (0 <= cell_x < W):
+            if  (0 <= cell_y < H-1) and  (0 <= cell_x < W-1):
                 t_next = min(t_max_x, t_max_y)
 
                 p_enter = origin + direction*t
