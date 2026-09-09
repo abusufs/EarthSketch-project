@@ -52,9 +52,9 @@ class RayCast:
         x,y,z = world_point #point that is clicked
         #converts to points on the grid
         col = round((x-self._origin[0]) / self._spacing) 
-        row = round((y-self._origin[1]) / self._spacing)
+        row = round((y-self._origin[1]) / self._spacing) #calculating grid indices
 
-        dim = self._terrain.getDimensions()
+        dim = self._terrain.getDimensions() #terrain grid bounds
 
 
         #check they are on the grid
@@ -72,6 +72,10 @@ class RayCast:
 
     
     def pick_at_ray(self,origin, direction):
+        """
+        alternative ray-tracing hit test that casts straight line from a 3d origin point to see
+        where ot hits the target
+        """
         points,_ = self._mesh.ray_trace(origin,direction)
         if len(points) == 0:
             return None

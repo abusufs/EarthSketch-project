@@ -25,6 +25,7 @@ class Brush:
     def set_size(self, size: int)-> None:
         """Sets the brush size."""
 
+        #check size
         if size < 1:
             raise ValueError("Brush size must be at least 1.")
 
@@ -44,10 +45,11 @@ class Brush:
         """
         Paint the terrain around the location that ws clicked.
         """
-
+        #center of brush
         center_row = hit.cell_row
         center_col = hit.cell_col
 
+        
         radius = self.size // 2
 
         for row in range(center_row - radius,center_row + radius + 1,): 
@@ -62,6 +64,7 @@ class Brush:
             return
         #print(f"[DEBUG] _paint_cell using self.soilType={self.soilType!r} at ({row},{col})")
 
+        #change the soil being changed depending on the soiltype of the object
         if self.soilType == "sand":
             self.terrain.set_soil_texture(row, col, sand=100.0, silt=0.0, clay=0.0)
 

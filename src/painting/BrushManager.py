@@ -28,17 +28,20 @@ class BrushManager:
         """
         Paint the terrain at the location returned by RayCast
         """
-        cell = (hit.cell_row, hit.cell_col)
-        if cell == self._last_cell:
+        if hit is None:
+                    return
+
+        cell = (hit.cell_row, hit.cell_col) #gets grid coord from hit object
+        if cell == self._last_cell: #exits of mouse is hovering over same spot
             return
-        self._last_cell = cell
+        self._last_cell = cell #update last cell
         self.brush.paint(hit)
         
         # Tells the renderer that the soil data has changed:
         self.renderer.update_colours()
 
     def end_stroke(self) -> None:
-        """Call on mouse release to reset de-duplication for the next stroke"""
+        """Resets the tracking variable when the mouse button is released"""
         self._last_cell = None
 
     def set_size(self, size: int):
