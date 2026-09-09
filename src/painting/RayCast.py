@@ -18,14 +18,17 @@ class RayCast:
     Wraps PyVista's picking so the rest of the program doesnt have to talk to PyVista directly. 
     Converts a screen click into a terrain grid coordinates
     """
-    def __init__(self, plotter: pv.plotter, terrain_mesh: pv.PolyData, cell_spacing: float, terrain: Terrain, grid_origin: Tuple[float,float] = (0,0)):
+    def __init__(self, plotter: pv.plotter,  cell_spacing: float, terrain: Terrain, grid_origin: Tuple[float,float] = (0,0)):
         self._plotter = plotter #pyvista object that is rendering things and recieving mouse clicks
         
         self._origin = grid_origin #point of origin on grid [0,0]
         self._spacing = cell_spacing #space between cells
         
         self._terrain = terrain
+        width,height = self._terrain.getDimensions()
         self._elev = terrain.get_elevation_grid_numpy()
+        self._box_min = np.array([0.0, 0.0, self._elev.min()])
+        self._box_max = np.array([(width-1)*self._spacing, (height-1)*self._spacing, self._elev.max()])
 
     def pick_at_screen(self, x: int, y: int) -> Optional[RaycastHit]:
         """
@@ -34,18 +37,8 @@ class RayCast:
         called by MainWindow on mouse press/move while painting
         """
         origin,direction =self._screen_to_ray(x,y)
-        picker = self._plotter.picker #get PyVistas VTK picker engine 
-        interactor = self._plotter.iren.interactor# as well as the window interactor
-
-        window_height = interactor.GetSize()[1] #gets windows height
-        vtk_y = window_height - y #flips the screen coordinates as top-left is (0,0) while bottom-left is (0,0) for VTK
-
-        picker.Pick(x, vtk_y, 0, self._plotter.renderer) #Runs pick calc at th screen pixel
-
-        if picker.GetActor() is None:
-            return None  # check if clicked on empty space
-
-        return self._world_to_hit(picker.GetPickPosition())
+        world_point = self._intersect_heightfield(origin, direction)
+        return self._world_to_hit(world_point) if world_point else None
     
 
     def _world_to_hit(self,world_point) ->Optional[RaycastHit]:
@@ -84,7 +77,7 @@ class RayCast:
             return None
         return self._world_to_hit(points[0])
 
-    def normalize(v: np.ndarray) -> np.ndarray:
+    def normalize(self,v: np.ndarray) -> np.ndarray:
         return v / np.linalg.norm(v)
 
     def _screen_to_ray(self,x,y) -> Tuple[np.ndarray, np.ndarray] :
@@ -96,7 +89,7 @@ class RayCast:
         right = self.normalize(np.cross(forward,up)) # camera's right
         true_up = self.normalize(np.cross(right,forward)) #camera's true up
 
-        width,height = self._plotter.camera.iren.interactor.GetSize()
+        width,height = self._plotter.iren.interactor.GetSize()
         normdevice_x =2*(x/width)-1 
         normdevice_y=1-(2*y/height)
 
@@ -116,7 +109,7 @@ class RayCast:
         gx, gy = x / self._spacing, y / self._spacing        # world coords -> fractional grid coords
         x0, y0 = int(np.floor(gx)), int(np.floor(gy))   # which cell contains this point
 
-        if x0 <0 or y0 < 0 or x0 >= W-1 or y0>= H-1:
+        if not(0 < x0 <= W-1) and not(0 < y0 < H-1) :
             return None
         
         tx, ty = gx - x0, gy - y0                # fractional position *within* that cell, both in [0,1)
@@ -126,21 +119,86 @@ class RayCast:
         h1 = h01*(1-tx) + h11*tx     # interpolate along the bottom edge
         return h0*(1-ty) + h1*ty     # interpolate between those two results
 
-    def intersect_heightfield(self,origin,direction,t_max):
+    def ray_aabb(self,origin, direction, box_min, box_max):
+        t_enter, t_exit = 0.0, float('inf')
+        for axis in range(3):
+            if direction[axis] == 0:
+                if origin[axis] < box_min[axis] or origin[axis] > box_max[axis]:
+                    return None                       # parallel to this axis, outside the box — can never hit
+                continue                              # parallel but inside — this axis imposes no limit
+            t1 = (box_min[axis] - origin[axis]) / direction[axis]
+            t2 = (box_max[axis] - origin[axis]) / direction[axis]
+            if t1 > t2:
+                t1, t2 = t2, t1                       # keep t1 as the "entering" value
+            t_enter = max(t_enter, t1)
+            t_exit  = min(t_exit,  t2)
+            if t_enter > t_exit:
+                return None                           # this axis rules out any overlap — box missed
+        return t_enter, t_exit
+
+    def intersect_heightfield(self,origin,direction):
         W,H = self._terrain.getDimensions()
         gx,gy = origin[0]/self._spacing,origin[1]/self._spacing
         cell_x,cell_y = np.floor(gx),np.floor(gy)
 
         step_x =1 if direction[0] >0 else -1
         step_y = 1 if direction[1] >0 else -1
+
+        boundary_x = cell_x + (1 if step_x > 0 else 0)
+        boundary_y = cell_y + (1 if step_y > 0 else 0)
         
 
-        t_max_x =0
-        t_max_y=0
+        t_max_x =np.inf if direction[0]==0 else (boundary_x - gx) / direction[0] * self._spacing
+        t_max_y=np.inf if direction[1]==0 else(boundary_y - gy) / direction[1] * self._spacing
         t_delta_x = np.inf if direction[0]==0 else self._spacing/ np.abs(direction[0])
         t_delta_y = np.inf if direction[1]==0 else self._spacing/ np.abs(direction[1])
 
         t=0
+        result = self.ray_aabb(origin, direction, self._box_min, self._box_max)
+        if result is None:
+            return None                     # can't possibly hit — skip the DDA loop entirely
+        t_enter, t_exit = result
+
+        t = max(t_enter, 0)                 # don't bother marching before the box even starts
+        t_max = t_exit 
         while t < t_max:
             if  (0 <= cell_y < H) and  (0 <= cell_x < W):
                 t_next = min(t_max_x, t_max_y)
+
+                p_enter = origin + direction*t
+                p_exit = origin + direction*t_next
+
+                h_enter = self.bilinear_height(p_enter[0],p_enter[1])
+                h_exit = self.bilinear_height(p_exit[0],p_exit[1])
+
+                diff_enter = p_enter[2] -h_enter
+                diff_exit = p_exit[2] -h_exit
+
+                if diff_enter>0 and diff_exit <=0:
+                    #ray crossed surface somewhere inside this cell
+                    lo,hi =t,t_next
+                    i=0
+                    while i<20 :
+                        i+=1
+                        mid = (lo + hi)/2
+                        p = origin + direction*mid
+                        h = self.bilinear_height(p[0],p[1])
+                        if (p[2] - h)>0:
+                            lo=mid
+                        else:
+                            hi =mid
+                        hit_t = (lo+hi)/2
+                    return origin + direction*hit_t
+
+            if t_max_x < t_max_y:
+                t = t_max_x
+                t_max_x += t_delta_x
+                cell_x += step_x
+            else:
+                t = t_max_y
+                t_max_y += t_delta_y
+                cell_y += step_y
+
+        return None            
+
+
