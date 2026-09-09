@@ -12,7 +12,7 @@ class TerrainSaver:
         file_path = Path(file_path)
         file_path.parent.mkdir(parents=True, exist_ok=True)
 
-        # Validate before saving
+        # Validate before saving 
         if not terrain.validate_soil_data():
             raise TerrainSaveError("Terrain soil data is invalid – cannot save.")
 

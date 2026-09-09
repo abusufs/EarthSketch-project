@@ -47,16 +47,12 @@ class Brush:
         Returns (row_min, row_max, col_min, col_max) — row_max/col_max exclusive,
         describing the bounding box of the circle (for renderer updates).
         """
-<<<<<<< HEAD
-        #center of brush
+
         center_row = hit.cell_row
         center_col = hit.cell_col
 
-        
-=======
-        center_row = hit.cell_row
-        center_col = hit.cell_col
->>>>>>> 2dbb516b565186a833af1e439a984a69f3d974e2
+
+
         radius = self.size // 2
 
         row_min = center_row - radius
