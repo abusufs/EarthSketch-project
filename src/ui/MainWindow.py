@@ -38,6 +38,7 @@ class MainWindow(QMainWindow):
 
         self.setWindowTitle("Earth Sketch 3D")
         self.resize(1600, 1024)
+        self.is_stroking = False
 
         # --- Initialise components to None ---
         self.terrain: Terrain = None
@@ -50,9 +51,7 @@ class MainWindow(QMainWindow):
         self.is_orbiting = False
         self.is_panning = False
         self.last_mouse_x = 0
-        self.last_mouse_y = 0
-        self.is_stroking = False                         
-        self.paint_mode = False           
+        self.last_mouse_y = 0           
 
         self.setup_ui()
         self.setup_connections()
@@ -127,11 +126,6 @@ class MainWindow(QMainWindow):
         # Paint Mode Toggle
         paint_group.setLayout(paint_layout)
         sidebar.addWidget(paint_group)
-
-        self.paintModeToggle = QPushButton("Paint Mode: Off")
-        self.paintModeToggle.setCheckable(True)
-        self.paintModeToggle.toggled.connect(self.set_paint_mode)
-        paint_layout.addWidget(self.paintModeToggle)
 
         #  Terrain Controls 
         terrain_group = QGroupBox("Terrain")
@@ -222,53 +216,49 @@ class MainWindow(QMainWindow):
                 return True
         return super().eventFilter(obj, event)
 
-    def mouse_press_event(self, event: QMouseEvent):
-        """Handle mouse press: start orbiting or panning."""
-        if event.button() == Qt.LeftButton:
-            if self.paint_mode and self.brush_manager is not None and self.raycast is not None:
-                self.is_stroking = True
-                self._paint_at(event)
-                return
-
-            if event.modifiers() & Qt.ControlModifier:
-                # Ctrl + Left Click = Pan
-                self.is_panning = True
-            else:
-                # Left Click = Orbit
-                self.is_orbiting = True
-            self.last_mouse_x = event.position().x()
-            self.last_mouse_y = event.position().y()
-
     def mouse_move_event(self, event):
-        """Handle mouse move: orbit, pan, or paint."""
-        if self.paint_mode and self.is_stroking:
+        """Handle painting and camera rotation."""
+
+        # Left-click painting
+        if self.is_stroking:
             self._paint_at(event)
             return
 
+        # Right-click camera rotation
         if self.is_orbiting and self.camera is not None:
             dx = event.position().x() - self.last_mouse_x
             dy = event.position().y() - self.last_mouse_y
-            # Sensitivity: 0.3 degrees per pixel
+
             self.camera.orbit(dx * 0.3, dy * 0.3)
+
             self.last_mouse_x = event.position().x()
             self.last_mouse_y = event.position().y()
 
-        elif self.is_panning and self.camera is not None:
-            dx = event.position().x() - self.last_mouse_x
-            dy = event.position().y() - self.last_mouse_y
-            self.camera.pan(dx * 0.1, dy * 0.1)
+    def mouse_press_event(self, event: QMouseEvent):
+        """Left-click paints, right-click rotates the camera."""
+
+        if event.button() == Qt.LeftButton:
+            if self.brush_manager is not None and self.raycast is not None:
+                self.is_stroking = True
+                self._paint_at(event)
+
+        elif event.button() == Qt.RightButton:
+            self.is_orbiting = True
             self.last_mouse_x = event.position().x()
             self.last_mouse_y = event.position().y()
 
     def mouse_release_event(self, event):
-        """Handle mouse release: stop orbiting/panning."""
+        """Stop painting or camera rotation."""
+
         if event.button() == Qt.LeftButton:
             if self.is_stroking:
-                self.is_stroking =False
+                self.is_stroking = False
+
                 if self.brush_manager is not None:
                     self.brush_manager.end_stroke()
+
+        elif event.button() == Qt.RightButton:
             self.is_orbiting = False
-            self.is_panning = False
 
     def wheel_event(self, event):
         """Handle scroll wheel: zoom."""
@@ -287,9 +277,9 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage("Generating terrain...")
 
         try:
-            # Create a 50x50 grid
-            width = 50
-            height = 50
+            # Create a falt 100x100 grid
+            width = 100
+            height = 100
             spacing = 1.0
             latitude = 0.0
 
@@ -405,11 +395,6 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(f"Selected tool: {tool}")
         if self.brush_manager is not None: #ensures brushmanager isnt empty
             self.brush_manager.set_soil_type(tool.lower()) #changes to what soil is chosen
-
-    def set_paint_mode(self, enabled: bool):
-        self.paint_mode = enabled
-        self.paintModeToggle.setText("Paint Mode: On" if enabled else "Paint Mode: Off")
-        self.statusBar().showMessage("Paint mode " + ("enabled — left-click to paint" if enabled else "disabled"))
 
     # Internal Setup Methods
 

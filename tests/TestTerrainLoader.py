@@ -2,6 +2,17 @@
 Unit tests for TerrainLoader.py - File loading functionality
 Run with: python -m unittest tests.test_TerrainLoader -v
 """
+import sys
+from pathlib import Path
+from unittest.mock import MagicMock
+
+# 1. Add project root to sys.path
+project_root = Path(__file__).resolve().parent.parent
+if str(project_root) not in sys.path:
+    sys.path.insert(0, str(project_root))
+
+# 2. Mock pyvistaqt before importing Renderer or BrushManager
+sys.modules["pyvistaqt"] = MagicMock()
 
 import unittest
 import tempfile
