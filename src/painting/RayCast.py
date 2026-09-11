@@ -88,8 +88,12 @@ class RayCast:
         true_up = self.normalize(np.cross(right,forward)) #camera's true up
 
         width,height = self._plotter.iren.interactor.GetSize()
-        normdevice_x =2*(x/width)-1 
-        normdevice_y=1-(2*y/height)
+        #print(f"VTK reports: {width}x{height}")
+        dpr = self._plotter.interactor.devicePixelRatioF()
+        px,py = x*dpr,y*dpr
+        
+        normdevice_x =2*(px/width)-1 
+        normdevice_y=1-(2*py/height)
 
         view_angle = self._plotter.camera.view_angle
         tan_fov = math.tan(math.radians(view_angle)/2)
@@ -105,10 +109,13 @@ class RayCast:
     def bilinear_height(self,x,y):
         W,H = self._terrain.getDimensions()
         gx, gy = x / self._spacing, y / self._spacing        # world coords -> fractional grid coords
-        x0, y0 = int(np.floor(gx)), int(np.floor(gy))   # which cell contains this point
+        
 
-        if x0 < 0 or y0 < 0 or x0 >= W - 1 or y0 >= H - 1:
+        if gx < 0 or gx > W - 1 or gy < 0 or gy > H - 1:
             return None
+
+        x0 = min(int(np.floor(gx)), W - 2)                # clamp so x0+1 always exists
+        y0 = min(int(np.floor(gy)), H - 2)
         
         tx, ty = gx - x0, gy - y0                # fractional position *within* that cell, both in [0,1)
         h00, h10 = self._elev[y0][x0],   self._elev[y0][x0+1]     # 4 corner heights of the cell

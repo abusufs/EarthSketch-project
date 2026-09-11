@@ -434,6 +434,7 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(   
             f"Terrain: {self.terrain.width}x{self.terrain.height}, "
             f"modified: {self.terrain.is_soil_modified}"
+            print(f"Qt widget reports: {self.renderer.interactor.width()}x{self.renderer.interactor.height()}")
         )
     
 
