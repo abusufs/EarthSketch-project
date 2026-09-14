@@ -28,7 +28,7 @@ class Terrain:
                 raise ValueError(f"Row {row_idex}: Expected {width} columns, got {len(row)}")
           
         for val in row: # check for invalid elevation vals
-                if not isinstance(val, (int, float)): # make sure all values are numbers
+                if not isinstance(val, (int, float, np.floating)): # make sure all values are numbers
                     raise TypeError(f'Elevation value must be numeric, got {type(val)}')
                     
         self.width = width  # width in grid cells
@@ -41,10 +41,10 @@ class Terrain:
         #  soil needs defaults 
         #  "for _ in range(width)" meaning we don't care about the loop variable
         
-        self.sand = [[50.0 for _ in range(width)] for _ in range(height)] # default sand 50%
-        self.silt = [[30.0 for _ in range(width)] for _ in range(height)] # default silt 30%
-        self.clay = [[20.0 for _ in range(width)] for _ in range(height)] # default clay 20%
-        self.depth = [[1.0 for _ in range(width)] for _ in range(height)] # default depth 1m
+        self.sand = np.full((height, width), 50.0, dtype=np.float32) # default sand 50%
+        self.silt = np.full((height, width), 30.0, dtype=np.float32) # default silt 30%
+        self.clay = np.full((height, width), 20.0, dtype=np.float32) # default clay 20%
+        self.depth = np.full((height, width), 1.0, dtype=np.float32) # default depth 1m
         self.is_soil_modified = False 
         
     def print_summary(self):
@@ -324,6 +324,25 @@ class Terrain:
         lines.append(depth)
 
         return lines #return the list
+
+def apply_mask_update(self,array,r_min,r_max,c_min,c_max, mask, update_fn):
+    """
+    Apply update_fn to the cells of `array` that fall inside `mask`,
+    clipped to the terrain's bounds. update_fn receives the current
+    values (a 1D array) and must return the new values (same shape).
+    """
+    r0,r1 = min(0,r_min) , max(r_max, self.getDimensions()[1])
+    c0,c1 = min(0,c_min) , max(c_max, self.getDimensions()[0])
+
+    if r0>r1 or c0>c1:
+        return
+
+    sub_mask = mask[r0-r_min:r1 - r_min, c0 -c_min:c1-c_min]
+    region = array[r0:r1, c0:c1]
+    region[sub_mask] = update_fn(region[sub_mask])
+
+    self.is_soil_modified = True
+
 
 #Method for converting a matrix of data from terrain object into a single string
     def toString(self,matrix: List[List[float]])-> str:

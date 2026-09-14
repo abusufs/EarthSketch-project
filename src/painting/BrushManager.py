@@ -50,3 +50,18 @@ class BrushManager:
     def get_soil_type(self) -> SOIL_TYPES:
         """Return the currently selected soil type."""
         return self.brush.soilType
+
+    def set_paint_mode(self, mode):
+        self.brush.set_paint_mode(mode)
+
+    def set_depth_mode(self, mode):
+        self.brush.set_depth_mode(mode)
+
+    def set_depth_value(self, value: float):
+        self.brush.set_depth_value(value)
+
+    def set_depth_delta(self, value: float):
+        self.brush.set_depth_delta(value)
+
+    def get_paint_mode(self):
+        return self.brush.paintMode

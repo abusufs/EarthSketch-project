@@ -2,14 +2,18 @@
 Handles applying soil type to terrain cells.
 """
 
-from typing import Literal, Tuple
+from typing import Literal, Tuple,Optional
 
 # Imports from our packages
 from ..core.Terrain import Terrain
 from .RayCast import RaycastHit
+import numpy as np
 
 
 SOIL_TYPES = Literal["sand", "silt", "clay"]
+PAINT_MODES = Literal["soil","depth"]
+DEPTH_MODES = Literal["set", "add", "subtract"]
+
 
 
 class Brush:
@@ -21,6 +25,14 @@ class Brush:
         self.terrain = terrain
         self.size = size
         self.soilType = soilType
+
+        self.paintMode: PAINT_MODES  = "soil"
+        self.depthMode: DEPTH_MODES = "set"
+        self.depthValue: float = 1.0
+        self.depthDelta: float = 0.1
+
+        self._mask_cache: Optional[np.ndarray] =None
+        self._mask_radius: Optional[int] =None
 
     def set_size(self, size: int)-> None:
         """Sets the brush size."""
@@ -38,9 +50,26 @@ class Brush:
             raise ValueError("Soil type must be either 'sand', 'silt', 'clay'.")
 
         self.soilType = soilType
-        #print(f"[DEBUG] Brush.soilType is now: {self.soilType!r}")
+        
+    def set_depth(self, depth: float) -> None:
 
+        self.depthValue = max(depth,0.0)
 
+    def set_paint_mode(self,mode: PAINT_MODES) -> None:
+        self.paintMode = mode
+
+    def set_depth_mode(self,mode: DEPTH_MODES) -> None:
+        self.depthMode = mode
+
+    def set_depth_delta(self, delta: float) ->None:
+        self.depthDelta =max(0.0,delta)
+
+    def _get_mask(self, radius: float) -> None:
+        if self._mask_cache is None or self._mask_radius != radius:
+            dr,dc = np.ogrid[-radius:radius+1,-radius:radius+1]
+            self._mask_cache = dr*dr + dc*dc <= radius*radius
+            self._mask_radius = radius
+        return self._mask_cache
     def paint(self, hit: RaycastHit) -> Tuple[int, int, int, int]:
         """
         Paint the terrain in a circular area around the clicked location.
@@ -53,23 +82,48 @@ class Brush:
 
 
 
-        radius = self.size // 2
+        r = self.size // 2
 
-        row_min = center_row - radius
-        row_max = center_row + radius + 1
-        col_min = center_col - radius
-        col_max = center_col + radius + 1
+        row_min = center_row - r
+        row_max = center_row + r + 1
+        col_min = center_col - r
+        col_max = center_col + r + 1
+        mask = self._get_mask(r)
 
-        radius_sq = radius * radius
+        if self.paintMode == "soil":
+            self._paint_soil(row_min,row_max,col_min,col_max,mask)
+        else:
+            self._paint_depth(row_max,row_max,col_min,col_max,mask)
 
-        for row in range(row_min, row_max):
-            dr = row - center_row
-            for col in range(col_min, col_max):
-                dc = col - center_col
-                if dr * dr + dc * dc <= radius_sq: 
-                    self._paint_cell(row, col)
+    
 
         return row_min, row_max, col_min, col_max
+
+    def _paint_soil(self,row_min,row_max,col_min,col_max,mask)->None:
+        targets = {"sand": (100.0,0.0,0.0),"silt": (0.0,100.0,0.0),"clay": (0.0,0.0,100.0),}
+        sand_t,silt_t,clay_t = targets[self.soilType]
+
+        for array,target in (
+            (self.terrain.sand, sand_t),
+            (self.terrain.silt, silt_t),
+            (self.terrain.clay, clay_t),
+        ):
+            self.terrain.apply_mask_update(array, row_min,row_max,col_min,col_max,mask,update_fn = lambda current, t=target: np.full_like(current,t),)
+            
+
+
+    def _paint_depth(self,row_min,row_max,col_min,col_max,mask)->None:
+        if self.depthMode == "set":
+            value = self.depthValue
+            fn = lambda current: np.full_like(current,value)
+        elif self.depthMode == "add":
+            delta = self.depthDelta
+            fn = lambda current: np.clip(current+delta,0,None)
+        else:
+            delta =self.depthDelta
+            fn = lambda current: np.clip(current-delta,0,None)
+        self.terrain.apply_mask_update(self.terrain.depth, row_min,row_max,col_min,col_max,mask,update_fn = fn)
+
 
     def _paint_cell(self, row: int, col: int) -> None:
         """Paint a single terrain cell."""

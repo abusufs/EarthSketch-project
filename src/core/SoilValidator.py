@@ -3,6 +3,7 @@ This class is a collection of validation methods for any soil data being loaded/
 """
 
 from .Exceptions import TerrainValidationError
+import numpy as np
 
 class SoilValidator:
 
@@ -13,7 +14,7 @@ class SoilValidator:
 
         # Checks if all soil values are from 0 to 100
         for name, val in [("sand", sand), ("silt", silt), ("clay", clay)]:
-            if not isinstance(val, (int, float)):
+            if not isinstance(val, (int, float,np.floating)):
                 raise TerrainValidationError(
                     f"{name.capitalize()} must be numeric, got {type(val).__name__}"
                 )
