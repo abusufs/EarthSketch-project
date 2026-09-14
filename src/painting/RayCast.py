@@ -114,8 +114,8 @@ class RayCast:
         gx, gy = x / self._spacing, y / self._spacing        # world coords -> fractional grid coords
         
 
-        if gx < 0 or gx > W - 1 or gy < 0 or gy > H - 1:
-            return None
+        if W < 2 or H < 2:
+            return None  # terrain too small to interpolate at all
 
         x0 = min(int(np.floor(gx)), W - 2)                # clamp so x0+1 always exists
         y0 = min(int(np.floor(gy)), H - 2)

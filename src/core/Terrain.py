@@ -27,9 +27,9 @@ class Terrain:
             if len(row) != width: # each row should have width number of columns
                 raise ValueError(f"Row {row_idex}: Expected {width} columns, got {len(row)}")
           
-        for val in row: # check for invalid elevation vals
-                if not isinstance(val, (int, float)): # make sure all values are numbers
-                    raise TypeError(f'Elevation value must be numeric, got {type(val)}')
+            for val in row: # check for invalid elevation vals
+                    if not isinstance(val, (int, float)): # make sure all values are numbers
+                        raise TypeError(f'Elevation value must be numeric, got {type(val)}')
                     
         self.width = width  # width in grid cells
         self.height = height  # height in grid cells
