@@ -95,6 +95,8 @@ class RayCast:
         normdevice_x =2*(px/width)-1 
         normdevice_y=1-(2*py/height)
 
+        #print(self._plotter.iren.interactor.GetSize(), (self._plotter.interactor.width(), self._plotter.interactor.height()),self._plotter.interactor.devicePixelRatioF())
+        
         view_angle = self._plotter.camera.view_angle
         tan_fov = math.tan(math.radians(view_angle)/2)
 
@@ -103,6 +105,7 @@ class RayCast:
         direction = forward + right*(normdevice_x * tan_fov *aspect) + true_up*(normdevice_y * tan_fov)
         ray_direction = self.normalize(direction)
         ray_origin = position
+
 
         return ray_origin,ray_direction
 

@@ -31,9 +31,10 @@ class TerrainSaver:
             ("depth", terrain.depth),
         ]
         for name, grid in bands:
-            lines.append(f"BAND: {name}")
-            for row in grid:
-                lines.append(" ".join(f"{v:.3f}" for v in row))
+            lines.append(name)
+            
+            values = lines.append(" ".join(f"{v:.3f}" for row in grid for v in row))
+            lines.append(values)
 
         all_data = "\n".join(lines)
 
