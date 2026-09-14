@@ -325,23 +325,23 @@ class Terrain:
 
         return lines #return the list
 
-def apply_mask_update(self,array,r_min,r_max,c_min,c_max, mask, update_fn):
-    """
-    Apply update_fn to the cells of `array` that fall inside `mask`,
-    clipped to the terrain's bounds. update_fn receives the current
-    values (a 1D array) and must return the new values (same shape).
-    """
-    r0,r1 = min(0,r_min) , max(r_max, self.getDimensions()[1])
-    c0,c1 = min(0,c_min) , max(c_max, self.getDimensions()[0])
+    def apply_mask_update(self,array,r_min,r_max,c_min,c_max, mask, update_fn):
+        """
+        Apply update_fn to the cells of `array` that fall inside `mask`,
+        clipped to the terrain's bounds. update_fn receives the current
+        values (a 1D array) and must return the new values (same shape).
+        """
+        r0,r1 = min(0,r_min) , max(r_max, self.getDimensions()[1])
+        c0,c1 = min(0,c_min) , max(c_max, self.getDimensions()[0])
 
-    if r0>r1 or c0>c1:
-        return
+        if r0>r1 or c0>c1:
+            return
 
-    sub_mask = mask[r0-r_min:r1 - r_min, c0 -c_min:c1-c_min]
-    region = array[r0:r1, c0:c1]
-    region[sub_mask] = update_fn(region[sub_mask])
+        sub_mask = mask[r0-r_min:r1 - r_min, c0 -c_min:c1-c_min]
+        region = array[r0:r1, c0:c1]
+        region[sub_mask] = update_fn(region[sub_mask])
 
-    self.is_soil_modified = True
+        self.is_soil_modified = True
 
 
 #Method for converting a matrix of data from terrain object into a single string
