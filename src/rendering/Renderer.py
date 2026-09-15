@@ -19,6 +19,7 @@ class Renderer:
         self.actor: Optional[pv.Actor] = None # actor=deafault model
         self.base_mesh: Optional[pv.PolyData] = None 
         self.base_actor: Optional[pv.Actor] = None 
+        
 
     @property
     def interactor(self):
@@ -89,12 +90,13 @@ class Renderer:
         if self.terrain is None:
             return np.empty((0, 3), dtype=np.float32)
 
-        sand = np.array(self.terrain.sand, dtype=np.float32)
-        silt = np.array(self.terrain.silt, dtype=np.float32)
-        clay = np.array(self.terrain.clay, dtype=np.float32)
+        
+        sand = self.terrain.sand[:-1,:-1]
+        silt = self.terrain.silt[:-1,:-1]
+        clay = self.terrain.clay[:-1,:-1]
 
         # use top-left corner of each cell, vectorized over the whole grid
-        colours = np.stack([sand[:-1, :-1], silt[:-1, :-1], clay[:-1, :-1]], axis=-1) / 100.0
+        colours = np.stack([sand ,silt, clay], axis=-1) / 100.0
         return colours.reshape(-1, 3).astype(np.float32)
 
     def _update_colours(self) -> None:
