@@ -135,10 +135,12 @@ class Renderer:
         clay = self.terrain.clay[r0:r1, c0:c1]
 
         row_width = c1 - c0
-        region = (np.stack([sand, silt, clay], axis=-1) / 100.0).reshape(-1, 3).astype(np.float32)
+        stacked = np.stack([sand, silt, clay], axis=-1) / 100.0
+        region = stacked.reshape(-1, 3).astype(np.float32)
 
         rgb = self.mesh.cell_data['RGB']
         cells_per_row = width - 1
+        
         for i, row in enumerate(range(r0, r1)):
             idx0 = row * cells_per_row + c0
             idx1 = idx0 + row_width
