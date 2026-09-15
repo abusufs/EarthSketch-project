@@ -331,8 +331,8 @@ class Terrain:
         clipped to the terrain's bounds. update_fn receives the current
         values (a 1D array) and must return the new values (same shape).
         """
-        r0,r1 = min(0,r_min) , max(r_max, self.getDimensions()[1])
-        c0,c1 = min(0,c_min) , max(c_max, self.getDimensions()[0])
+        r0,r1 = max(0,r_min) , min(r_max, self.height)
+        c0,c1 = max(0,c_min) , min(c_max, self.width)
 
         if r0>r1 or c0>c1:
             return

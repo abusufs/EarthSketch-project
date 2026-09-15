@@ -128,9 +128,9 @@ class Renderer:
             return
 
         # Slice the Python lists first (cheap), THEN convert only that slice to numpy
-        sand = np.array([row[c0:c1] for row in self.terrain.sand[r0:r1]], dtype=np.float32)
-        silt = np.array([row[c0:c1] for row in self.terrain.silt[r0:r1]], dtype=np.float32)
-        clay = np.array([row[c0:c1] for row in self.terrain.clay[r0:r1]], dtype=np.float32)
+        sand = self.terrain.sand[r0:r1, c0:c1]
+        silt = self.terrain.silt[r0:r1, c0:c1]
+        clay = self.terrain.clay[r0:r1, c0:c1]
 
         row_width = c1 - c0
         region = (np.stack([sand, silt, clay], axis=-1) / 100.0).reshape(-1, 3).astype(np.float32)

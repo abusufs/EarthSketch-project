@@ -93,7 +93,7 @@ class Brush:
         if self.paintMode == "soil":
             self._paint_soil(row_min,row_max,col_min,col_max,mask)
         else:
-            self._paint_depth(row_max,row_max,col_min,col_max,mask)
+            self._paint_depth(row_min,row_max,col_min,col_max,mask)
 
     
 
@@ -108,6 +108,7 @@ class Brush:
             (self.terrain.silt, silt_t),
             (self.terrain.clay, clay_t),
         ):
+            
             self.terrain.apply_mask_update(array, row_min,row_max,col_min,col_max,mask,update_fn = lambda current, t=target: np.full_like(current,t),)
             
 
