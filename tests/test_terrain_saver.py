@@ -2,13 +2,14 @@ import unittest
 import tempfile
 import sys
 from pathlib import Path
+from unittest.mock import patch
 
 # Add project root directory (EarthSketch-project) to Python's search path
 project_root = Path(__file__).resolve().parent.parent
 if str(project_root) not in sys.path:
     sys.path.insert(0, str(project_root))
 
-from unittest.mock import patch
+
 
 # Use clean absolute imports (no leading dots)
 from src.core.TerrainSaver import TerrainSaver, TerrainSaveError
@@ -44,6 +45,6 @@ class TestTerrainSaver(unittest.TestCase):
             file_path = Path(tmp_dir) / "test.elv"
             with self.assertRaises(TerrainSaveError):
                 TerrainSaver.save_all(self.terrain, file_path)
-
+                
 if __name__ == '__main__':
     unittest.main()

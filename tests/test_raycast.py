@@ -69,5 +69,22 @@ class TestRayCast(unittest.TestCase):
         self.mock_mesh.ray_trace.return_value = ([], None)
         self.assertIsNone(self.raycast.pick_at_ray((0, 0, 0), (0, 0, 1)))
 
+    def test_world_to_hit_with_origin_offset(self):
+        """Validates spatial calculation when terrain origin is offset (e.g., origin=(10.0, 20.0))."""
+        raycast_offset = RayCast(
+            plotter=MagicMock(),
+            terrain_mesh=MagicMock(),
+            cell_spacing=1.0,
+            terrain=self.terrain,
+            grid_origin=(10.0, 20.0)
+        )
+        
+        # Target point (12.0, 23.0, 0.0) -> col = (12-10)/1 = 2, row = (23-20)/1 = 3
+        hit = raycast_offset._world_to_hit((12.0, 23.0, 0.0))
+        
+        self.assertIsNotNone(hit)
+        self.assertEqual(hit.cell_col, 2)
+        self.assertEqual(hit.cell_row, 3)
+        
 if __name__ == '__main__':
     unittest.main()

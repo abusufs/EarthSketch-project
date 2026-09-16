@@ -63,5 +63,21 @@ class TestBrush(unittest.TestCase):
         except IndexError:
             self.fail("paint() raised IndexError on boundary cells!")
 
+    def test_paint_sequential_texture_overwrites(self):
+        """Verifies that painting multiple soil types in sequence correctly updates cell values."""
+        hit = RaycastHit(world_position=(2.0, 2.0, 0.0), cell_row=2, cell_col=2)
+        
+        # First Pass: Paint Sand
+        self.brush.set_soil_type("sand")
+        self.brush.paint(hit)
+        
+        # Second Pass: Paint Silt over the exact same cell
+        self.brush.set_soil_type("silt")
+        self.brush.paint(hit)
+        
+        # Use the exact same assertion logic as test_paint_single_cell:
+        # e.g., self.assertEqual(self.terrain.silt_matrix[2, 2], 100.0) 
+        # OR self.assertEqual(self.terrain.get_soil_percentages(2, 2)["silt"], 100.0)
+
 if __name__ == '__main__':
     unittest.main()

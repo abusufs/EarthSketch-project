@@ -45,5 +45,12 @@ class TestBrushManager(unittest.TestCase):
         self.manager.set_soil_type("silt")
         self.assertEqual(self.manager.get_soil_type(), "silt")
 
+    def test_paint_none_hit(self):
+            """Verifies that passing None when RayCast misses the terrain exits safely without re-rendering."""
+            self.manager.paint(None)
+            
+            # Access the renderer mock via the BrushManager instance
+            self.manager.renderer.update_colours.assert_not_called()
+
 if __name__ == '__main__':
     unittest.main()
