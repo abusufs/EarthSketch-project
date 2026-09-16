@@ -27,6 +27,8 @@ class RayCast:
         self._terrain = terrain
         width,height = self._terrain.getDimensions()
         self._elev = terrain.get_elevation_grid_numpy()
+        self._height = terrain.height
+        self._width = terrain.width
         self._box_min = np.array([0.0, 0.0, self._elev.min()])
         self._box_max = np.array([(width-1)*self._spacing, (height-1)*self._spacing, self._elev.max()])
 
@@ -110,7 +112,7 @@ class RayCast:
         return ray_origin,ray_direction
 
     def bilinear_height(self,x,y):
-        W,H = self._terrain.getDimensions()
+        W,H = self._width,self._height
         gx, gy = x / self._spacing, y / self._spacing        # world coords -> fractional grid coords
         
 
