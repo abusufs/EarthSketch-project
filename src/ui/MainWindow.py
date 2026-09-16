@@ -18,8 +18,9 @@ from PySide6.QtWidgets import (
     QFileDialog,
     QMessageBox,
 )
-from PySide6.QtCore import Qt, QEvent, QTimer
-from PySide6.QtGui import QMouseEvent, QWheelEvent
+from PySide6.QtCore import Qt, QEvent
+from PySide6.QtGui import QMouseEvent, QWheelEvent, QKeySequence
+from ..painting.UndoManager import UndoManager
 
 
 # Import our project classes
@@ -45,7 +46,8 @@ class MainWindow(QMainWindow):
         self.renderer: Renderer = None
         self.camera: Camera = None
         self.raycast: RayCast = None
-        self.brush_manager: BrushManager = None  
+        self.brush_manager: BrushManager = None
+        self.undo_manager: UndoManager = None  
 
         # --- Mouse state for camera controls ---
         self.is_orbiting = False
@@ -151,6 +153,16 @@ class MainWindow(QMainWindow):
         name_group.setLayout(name_layout)
         sidebar.addWidget(name_group)
 
+        # Undo/Redo group
+        history_group = QGroupBox("History")
+        history_layout = QHBoxLayout()
+        self.btnUndo = QPushButton("Undo")
+        self.btnRedo = QPushButton("Redo")
+        history_layout.addWidget(self.btnUndo)
+        history_layout.addWidget(self.btnRedo)
+        history_group.setLayout(history_layout)
+        sidebar.addWidget(history_group)
+
         #  Save / Load 
         file_group = QGroupBox("Save / Load")
         file_layout = QVBoxLayout()
@@ -190,6 +202,8 @@ class MainWindow(QMainWindow):
         self.btnSave.clicked.connect(self.save_terrain)
         self.btnLoad.clicked.connect(self.load_terrain)
         self.toolCombo.currentTextChanged.connect(self.change_tool)
+        self.btnUndo.clicked.connect(self.undo)
+        self.btnRedo.clicked.connect(self.redo)
 
     # Mouse Events (for Camera controls)
 
@@ -240,6 +254,7 @@ class MainWindow(QMainWindow):
         if event.button() == Qt.LeftButton:
             if self.brush_manager is not None and self.raycast is not None:
                 self.is_stroking = True
+                self.brush_manager.begin_stroke()
                 self._paint_at(event)
 
         elif event.button() == Qt.RightButton:
@@ -317,6 +332,7 @@ class MainWindow(QMainWindow):
         self.terrain = None
         self.raycast = None           
         self.brush_manager = None
+        self.undo_manager = None
         self.statusBar().showMessage("Terrain Reset")
 
         
@@ -380,14 +396,13 @@ class MainWindow(QMainWindow):
             QMessageBox.critical(self, "Unexpected Error", str(e))
             self.statusBar().showMessage("Save failed")
 
-    def _paint_at(self, event: QMouseEvent) -> None:
+    def _paint_at(self, event):
         x = int(event.position().x())
         y = int(event.position().y())
-
         hit = self.raycast.pick_at_screen(x, y)
-
         if hit is not None:
             self.brush_manager.paint(hit)
+
 
     def change_tool(self, tool):
         """Handle tool change from combo box."""
@@ -418,14 +433,20 @@ class MainWindow(QMainWindow):
 
         self.raycast = RayCast(
             plotter =self.renderer.plot, 
-            
+            terrain_mesh =self.renderer.mesh,
             cell_spacing = self.terrain.spacing,
             terrain=self.terrain
         )
 
+        self.undo_manager = UndoManager(
+            terrain=self.terrain,
+            renderer=self.renderer
+        )
+
         self.brush_manager = BrushManager(
             terrain = self.terrain,
-            renderer=self.renderer
+            renderer=self.renderer,
+            undo_manager=self.undo_manager
         )
         self.brush_manager.set_size(self.brushSize.value())
         self.brush_manager.set_soil_type(self.toolCombo.currentText().lower())
@@ -434,7 +455,6 @@ class MainWindow(QMainWindow):
         self.statusBar().showMessage(   
             f"Terrain: {self.terrain.width}x{self.terrain.height}, "
             f"modified: {self.terrain.is_soil_modified}"
-            #print(f"Qt widget reports: {self.renderer.interactor.width()}x{self.renderer.interactor.height()}")
         )
     
 
@@ -447,8 +467,14 @@ class MainWindow(QMainWindow):
 
     def keyPressEvent(self, event):
         """Handle keyboard shortcuts."""
-        if event.key() == Qt.Key_R:
-            # Reset camera
+        # Undo and Redo keysequence: Undo = Ctrl + Z/Ctrl+Y and Redo = Shift + Ctrl + Z
+        if event.matches(QKeySequence.Undo):
+            self.undo()
+        elif event.matches(QKeySequence.Redo):
+            self.redo()
+
+        # Reset camera
+        elif event.key() == Qt.Key_R:
             if self.camera is not None:
                 self.camera.reset()
                 self.statusBar().showMessage("Camera reset")
@@ -460,20 +486,35 @@ class MainWindow(QMainWindow):
         elif event.key() == Qt.Key_3:
             self.toolCombo.setCurrentIndex(2)
         
-
+        # Decrease brush size
         elif event.key() == Qt.Key_BracketLeft:
-            # Decrease brush size
             new_size = max(1, self.brushSize.value() - 5)
             self.brushSize.setValue(new_size)
 
+        # Increase brush size
         elif event.key() == Qt.Key_BracketRight:
-            # Increase brush size
             new_size = min(100, self.brushSize.value() + 5)
             self.brushSize.setValue(new_size)
 
         else:
             super().keyPressEvent(event)
 
+
+    def undo(self):
+        if self.undo_manager is None:
+            return
+        if self.undo_manager.undo():
+            self.statusBar().showMessage("Undo")
+        else:
+            self.statusBar().showMessage("Nothing to undo.")
+
+    def redo(self):
+        if self.undo_manager is None:
+            return
+        if self.undo_manager.redo():
+            self.statusBar().showMessage("Redo")
+        else:
+            self.statusBar().showMessage("Nothing to redo.")
 
 def main():
     app = QApplication([])

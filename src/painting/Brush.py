@@ -2,7 +2,7 @@
 Handles applying soil type to terrain cells.
 """
 
-from typing import Literal, Tuple,Optional
+from typing import Literal, Tuple,Optional, List
 
 # Imports from our packages
 from ..core.Terrain import Terrain
@@ -13,8 +13,6 @@ import numpy as np
 SOIL_TYPES = Literal["sand", "silt", "clay"]
 PAINT_MODES = Literal["soil","depth"]
 DEPTH_MODES = Literal["set", "add", "subtract"]
-
-
 
 class Brush:
     """
@@ -53,6 +51,7 @@ class Brush:
         
     def set_depth(self, depth: float) -> None:
 
+
         self.depthValue = max(depth,0.0)
 
     def set_paint_mode(self,mode: PAINT_MODES) -> None:
@@ -70,35 +69,29 @@ class Brush:
             self._mask_cache = dr*dr + dc*dc <= radius*radius
             self._mask_radius = radius
         return self._mask_cache
-    def paint(self, hit: RaycastHit) -> Tuple[int, int, int, int]:
+    def paint(self, hit: RaycastHit) -> List[Tuple[int, int, Tuple[float, float, float], Tuple[float, float, float]]]:
         """
         Paint the terrain in a circular area around the clicked location.
-        Returns (row_min, row_max, col_min, col_max) — row_max/col_max exclusive,
-        describing the bounding box of the circle (for renderer updates).
+        Returns a list of (row, col, before_soil, after_soil) for every cell
+        actually painted, so callers can build undo history.
         """
-
         center_row = hit.cell_row
         center_col = hit.cell_col
+        radius = self.size // 2
+        radius_sq = radius * radius
 
-
-
-        r = self.size // 2
-
-        row_min = center_row - r
-        row_max = center_row + r + 1
-        col_min = center_col - r
-        col_max = center_col + r + 1
-        mask = self._get_mask(r)
-
-        if self.paintMode == "soil":
-            self._paint_soil(row_min,row_max,col_min,col_max,mask)
-        else:
-            self._paint_depth(row_min,row_max,col_min,col_max,mask)
-
+        records = []
+        for row in range(center_row - radius, center_row + radius + 1):
+            dr = row - center_row
+            for col in range(center_col - radius, center_col + radius + 1):
+                dc = col - center_col
+                if dr * dr + dc * dc <= radius_sq and self._is_valid_cell(row, col):
+                    before = self.terrain.get_soil_texture(row, col)
+                    self._paint_cell(row, col)
+                    after = self.terrain.get_soil_texture(row, col)
+                    records.append((row, col, before, after))
+        return records
     
-
-        return row_min, row_max, col_min, col_max
-
     def _paint_soil(self,row_min,row_max,col_min,col_max,mask)->None:
         targets = {"sand": (100.0,0.0,0.0),"silt": (0.0,100.0,0.0),"clay": (0.0,0.0,100.0),}
         sand_t,silt_t,clay_t = targets[self.soilType]
@@ -110,8 +103,6 @@ class Brush:
         ):
             
             self.terrain.apply_mask_update(array, row_min,row_max,col_min,col_max,mask,update_fn = lambda current, t=target: np.full_like(current,t),)
-            
-
 
     def _paint_depth(self,row_min,row_max,col_min,col_max,mask)->None:
         if self.depthMode == "set":
