@@ -106,24 +106,22 @@ class MainWindow(QMainWindow):
         paint_layout.addWidget(self.brushSize)
         paint_layout.addWidget(self.brushSizeValue)
 
-        """
-        # Brush strength slider
-        strength_label = QLabel("Brush Strength")
-        self.brushStrength = QSlider(Qt.Horizontal)
-        self.brushStrength.setMinimum(1)
-        self.brushStrength.setMaximum(100)
-        self.brushStrength.setValue(50)
+        # Brush depth slider
+        depth_label = QLabel("Depth")
+        self.brushDepth = QSlider(Qt.Horizontal)
+        self.brushDepth.setMinimum(1)
+        self.brushDepth.setMaximum(100)
+        self.brushDepth.setValue(1)
         
 
-        self.brushStrengthValue = QLabel("50")
-        self.brushStrength.valueChanged.connect(
-            lambda value: self.brushStrengthValue.setText(str(value))
+        self.brushDepthValue = QLabel("1")
+        self.brushDepth.valueChanged.connect(
+            lambda value: self.brushDepthValue.setText(str(value))
         )
 
-        paint_layout.addWidget(strength_label)
-        paint_layout.addWidget(self.brushStrength)
-        paint_layout.addWidget(self.brushStrengthValue)
-        """
+        paint_layout.addWidget(depth_label)
+        paint_layout.addWidget(self.brushDepth)
+        paint_layout.addWidget(self.brushDepthValue)
 
         # Paint Mode Toggle
         paint_group.setLayout(paint_layout)
@@ -433,6 +431,7 @@ class MainWindow(QMainWindow):
 
         self.raycast = RayCast(
             plotter =self.renderer.plot, 
+            #terrain_mesh =self.renderer.mesh,
             cell_spacing = self.terrain.spacing,
             terrain=self.terrain
         )
