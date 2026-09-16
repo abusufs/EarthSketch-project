@@ -19,7 +19,8 @@ class Renderer:
         self.actor: Optional[pv.Actor] = None # actor=deafault model
         self.base_mesh: Optional[pv.PolyData] = None 
         self.base_actor: Optional[pv.Actor] = None 
-        
+        self.nails_mesh: Optional[pv.PolyData] = None
+        self.nails_actor: Optional[pv.Actor] = None
 
     @property
     def interactor(self):
@@ -31,72 +32,136 @@ class Renderer:
         # use elements of terrain to develop the rest
         self._build_mesh()
         self._build_base()
+        self._build_nails()
         self._update_colours()
         self._add_to_plot()
 
     def _build_mesh(self) -> None:
-        if self.terrain is None: # ensure order is smooth
-            return
-
-        width = self.terrain.width # taking teerain prop. from terrain
-        height = self.terrain.height
-        spacing = self.terrain.spacing
-        elev = np.array(self.terrain.elevations, dtype=np.float32) # take elev and turn into floating numpy arr to insert into elevations variable
-
-        x_list = np.arange(width) * spacing # scaling arrs
-        y_list = np.arange(height) * spacing
-        xx, yy = np.meshgrid(x_list, y_list, indexing='xy') # making 2d xx & yy tables
-        z = elev
-
-        points = np.stack([xx, yy, z], axis=-1).reshape(-1, 3) # 3d points , flattened for mesh input
-        squares = [] # squares area in mesh
-        for row in range(height - 1):
-            for col in range(width - 1): # terate every point in grid
-                idx = row * width + col
-                i0 = idx # four corners
-                i1 = idx + 1
-                i2 = idx + width 
-                i3 = idx + width + 1
-                squares.extend([4, i0, i1, i3, i2]) # add each squarre to squareslist with number of corners in front
-
         
-        self.mesh = pv.PolyData(points, squares)  # pyvista now builds the 3D mesh for us , using the points and squares
-
-    def _build_base(self) -> None:
-        """Build a solid block beneath the terrain surface, representing depth."""
-        if self.terrain is None or self.mesh is None:
+        if self.terrain is None:
             return
 
         width = self.terrain.width
         height = self.terrain.height
         spacing = self.terrain.spacing
         elev = np.array(self.terrain.elevations, dtype=np.float32)
-        base_depth =5.0
-        base_z = float(elev.min())-base_depth
 
         x_list = np.arange(width) * spacing
         y_list = np.arange(height) * spacing
+        xx, yy = np.meshgrid(x_list, y_list, indexing='xy')
+        z = elev
 
-        trim_plane = pv.Plane(
-            center=(x_list.mean(), y_list.mean(), base_z),
-            direction=(0, 0, 1),
-            i_size=x_list.max() * 1.1,
-            j_size=y_list.max() * 1.1,
-        )
+        points = np.stack([xx, yy, z], axis=-1).reshape(-1, 3)
 
-        self.base_mesh = self.mesh.extrude_trim((0, 0, -1), trim_plane, capping="intersection")
+        # Vectorized replacement for the old row/col Python loop.
+        rows = np.arange(height - 1, dtype=np.int64)[:, None]
+        cols = np.arange(width - 1, dtype=np.int64)[None, :]
+        idx = (rows * width + cols).ravel()   # top-left index of every cell, row-major
+
+        n_quads = idx.size
+        squares = np.empty((n_quads, 5), dtype=np.int64)
+        squares[:, 0] = 4                  # VTK "4 points in this face" marker
+        squares[:, 1] = idx                # i0: top-left
+        squares[:, 2] = idx + 1            # i1: top-right
+        squares[:, 3] = idx + width + 1    # i3: bottom-right
+        squares[:, 4] = idx + width        # i2: bottom-left
+        squares = squares.reshape(-1)
+
+        self.mesh = pv.PolyData(points, squares)
+
+    def _build_base(self) -> None:
+        """Solid opaque block beneath the terrain surface.
+
+        Built as a boundary 'skirt' (4 walls + bottom) rather than extruding the
+        whole mesh: the block's interior is never visible, so extruding a
+        million cells to produce it was pure wasted work.
+        """
+        if self.terrain is None or self.mesh is None:
+            return
+
+        width = self.terrain.width
+        height = self.terrain.height
+        spacing = self.terrain.spacing
+        elev = np.asarray(self.terrain.elevations, dtype=np.float32)
+
+        base_z = float(elev.min()) - 5.0
+
+        xs = np.arange(width, dtype=np.float32) * spacing
+        ys = np.arange(height, dtype=np.float32) * spacing
+
+        def wall(x_line, y_line, z_line):
+            """One quad strip running along an edge, from surface down to base_z."""
+            n = len(z_line)
+            top = np.stack([x_line, y_line, z_line], axis=-1)
+            bot = np.stack([x_line, y_line, np.full(n, base_z, dtype=np.float32)], axis=-1)
+            pts = np.vstack([top, bot]).astype(np.float32)
+            i = np.arange(n - 1)
+            faces = np.stack([np.full(n - 1, 4), i, i + 1, i + 1 + n, i + n], axis=-1).reshape(-1)
+            return pv.PolyData(pts, faces)
+
+        south = wall(xs, np.full(width, ys[0], dtype=np.float32), elev[0, :])
+        north = wall(xs, np.full(width, ys[-1], dtype=np.float32), elev[-1, :])
+        west = wall(np.full(height, xs[0], dtype=np.float32), ys, elev[:, 0])
+        east = wall(np.full(height, xs[-1], dtype=np.float32), ys, elev[:, -1])
+
+        bottom_pts = np.array([
+            [xs[0], ys[0], base_z], [xs[-1], ys[0], base_z],
+            [xs[-1], ys[-1], base_z], [xs[0], ys[-1], base_z],
+        ], dtype=np.float32)
+        bottom = pv.PolyData(bottom_pts, np.array([4, 0, 1, 2, 3]))
+
+        self.base_mesh = south + north + west + east + bottom
+
+    def _build_nails(self) -> None:
+        """Bed-of-nails soil-depth visualization: a grid of pins hanging beneath
+        the terrain block, pin length proportional to soil depth at that cell."""
+        if self.terrain is None or self.mesh is None:
+            return
+
+        width, height, spacing = self.terrain.width, self.terrain.height, self.terrain.spacing
+        elev = np.asarray(self.terrain.elevations, dtype=np.float32)
+        depth = np.asarray(self.terrain.depth, dtype=np.float32)
+
+        # ~80 nails per axis regardless of terrain size: dense enough to read as
+        # a bed, light enough to stay responsive on a 1024x1024 terrain.
+        stride = max(1, max(width, height) // 80)
+        rows = np.arange(0, height, stride)
+        cols = np.arange(0, width, stride)
+        rr, cc = np.meshgrid(rows, cols, indexing='ij')
+
+        # Hang the pins from the flat underside of the block, so they sit fully
+        # outside the solid geometry and stay visible with an opaque base.
+        base_z = float(elev.min()) - 5.0
+
+        # Soil depth is sub-metre; terrain relief is hundreds of metres. Scale the
+        # deepest pin to 15% of relief so depth differences are actually readable.
+        relief = float(elev.max() - elev.min())
+        max_depth = float(depth.max())
+        exaggeration = (0.15 * relief / max_depth) if max_depth > 0 else 1.0
+
+        points = np.stack([
+            cc * spacing,
+            rr * spacing,
+            np.full(rr.shape, base_z, dtype=np.float32),
+        ], axis=-1).reshape(-1, 3)
+
+        cloud = pv.PolyData(points.astype(np.float32))
+        cloud["depth"] = depth[rr, cc].reshape(-1).astype(np.float32)
+
+        nail_template = pv.Line((0, 0, 0), (0, 0, -exaggeration))
+        # No .tube() — thick GPU lines are far cheaper than real tube geometry.
+        self.nails_mesh = cloud.glyph(orient=False, scale="depth", factor=1.0, geom=nail_template)
 
     def _compute_face_colours(self) -> np.ndarray:
         if self.terrain is None:
             return np.empty((0, 3), dtype=np.float32)
 
-        
-        sand = self.terrain.sand[:-1,:-1]
-        silt = self.terrain.silt[:-1,:-1]
-        clay = self.terrain.clay[:-1,:-1]
+        sand = np.array(self.terrain.sand, dtype=np.float32)
+        silt = np.array(self.terrain.silt, dtype=np.float32)
+        clay = np.array(self.terrain.clay, dtype=np.float32)
 
         # use top-left corner of each cell, vectorized over the whole grid
-        colours = np.stack([sand ,silt, clay], axis=-1) / 100.0
+        colours = np.stack([sand[:-1, :-1], silt[:-1, :-1], clay[:-1, :-1]], axis=-1) / 100.0
         return colours.reshape(-1, 3).astype(np.float32)
 
     def _update_colours(self) -> None:
@@ -130,17 +195,16 @@ class Renderer:
             return
 
         # Slice the Python lists first (cheap), THEN convert only that slice to numpy
-        sand = self.terrain.sand[r0:r1, c0:c1]
-        silt = self.terrain.silt[r0:r1, c0:c1]
-        clay = self.terrain.clay[r0:r1, c0:c1]
+        sand = np.array([row[c0:c1] for row in self.terrain.sand[r0:r1]], dtype=np.float32)
+        silt = np.array([row[c0:c1] for row in self.terrain.silt[r0:r1]], dtype=np.float32)
+        clay = np.array([row[c0:c1] for row in self.terrain.clay[r0:r1]], dtype=np.float32)
 
         row_width = c1 - c0
         stacked = np.stack([sand, silt, clay], axis=-1) / 100.0
         region = stacked.reshape(-1, 3).astype(np.float32)
-
+        
         rgb = self.mesh.cell_data['RGB']
         cells_per_row = width - 1
-        
         for i, row in enumerate(range(r0, r1)):
             idx0 = row * cells_per_row + c0
             idx1 = idx0 + row_width
@@ -159,11 +223,31 @@ class Renderer:
         if self.base_actor is not None:
             self.plot.remove_actor(self.base_actor) # remove old image
 
-        if self.base_mesh is None:
-                    return
-        self.base_actor = self.plot.add_mesh( self.base_mesh, color = '#6b4a2f', show_edges=False, smooth_shading=False,)
+        if self.nails_actor is not None:
+            self.plot.remove_actor(self.nails_actor) # remove old image
 
-        self.actor = self.plot.add_mesh( self.mesh, scalars='RGB', rgb=True, show_edges=False, smooth_shading=True,) # smooth imaging, not showing edges
+        if self.base_mesh is None:
+            return
+
+        # Nails first, then the surface, then the translucent base last — VTK
+        # blends translucent geometry correctly only when it's drawn over opaque.
+        if self.nails_mesh is not None:
+            self.nails_actor = self.plot.add_mesh(
+                self.nails_mesh,
+                scalars="depth",
+                cmap="viridis",
+                line_width=3,
+                render_lines_as_tubes=True,
+                scalar_bar_args={"title": "Soil depth (m)"},
+            )
+
+        self.actor = self.plot.add_mesh(self.mesh, scalars='RGB', rgb=True, show_edges=False, smooth_shading=True,)
+
+        self.base_actor = self.plot.add_mesh(
+            self.base_mesh, color='#6b4a2f', show_edges=False, smooth_shading=False,
+        )
+
+        self.plot.render() # push out new image# smooth imaging, not showing edges
         
         self.plot.render() # push out new image
 
@@ -177,11 +261,16 @@ class Renderer:
         if self.base_actor is not None:
             self.plot.remove_actor(self.base_actor)
             self.base_actor = None
+        if self.nails_actor is not None:
+            self.plot.remove_actor(self.nails_actor)
+            self.nails_actor = None
             
         self.mesh = None
         self.base_mesh = None
+        self.nails_mesh = None
         self._build_mesh()
         self._build_base()
+        self._build_nails()
         self._update_colours()
         self._add_to_plot()
 
@@ -193,7 +282,11 @@ class Renderer:
         if self.base_actor is not None:
             self.plot.remove_actor(self.base_actor)
             self.base_actor = None
+        if self.nails_actor is not None:
+            self.plot.remove_actor(self.nails_actor)
+            self.nails_actor = None
         self.terrain = None
         self.mesh = None
         self.base_mesh = None
+        self.nails_mesh = None
         self.plot.render()
