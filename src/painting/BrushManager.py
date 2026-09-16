@@ -21,11 +21,6 @@ class BrushManager:
         self.renderer = renderer
         self.brush = Brush(terrain = terrain)
         self._last_cell: Optional[Tuple[int, int]] = None
-        self._current_action: Optional[PaintAction] = None
-
-    def begin_stroke(self) -> None:
-        """Call on mouse press, before the first paint() of a stroke."""
-        self._current_action = PaintAction()    
 
     def paint(self, hit: RaycastHit) -> None:
         cell = (hit.cell_row, hit.cell_col)
