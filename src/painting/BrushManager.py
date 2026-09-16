@@ -2,13 +2,13 @@
 Coordinates brush interaction with the terrain and renderer.This is MainWindows only entry point for painting
 """
 
-from typing import Literal
+from typing import Literal, Optional, Tuple
 from typing import Optional,Tuple
 from .Brush import Brush, SOIL_TYPES
 from ..rendering.Renderer import Renderer
-from .RayCast import RayCast, RaycastHit
+from .RayCast import RaycastHit
 from ..core.Terrain import Terrain
-
+from .UndoManager import UndoManager, PaintAction
 
 class BrushManager:
     """
@@ -16,11 +16,17 @@ class BrushManager:
     operations to the terrain renderer.
     """
 
-    def __init__(self, terrain: Terrain, renderer: Renderer) -> None:
+    def __init__(self, terrain: Terrain, renderer: Renderer, undo_manager: Optional[UndoManager] = None) -> None:
         self.terrain = terrain
         self.renderer = renderer
-        self.brush = Brush(terrain = terrain)
+        self.brush = Brush(terrain=terrain)
+        self.undo_manager = undo_manager
         self._last_cell: Optional[Tuple[int, int]] = None
+        self._current_action: Optional[PaintAction] = None
+
+    def begin_stroke(self) -> None:
+        """Call on mouse press, before the first paint() of a stroke."""
+        self._current_action = PaintAction()    
 
     def paint(self, hit: RaycastHit) -> None:
         cell = (hit.cell_row, hit.cell_col)
@@ -52,6 +58,7 @@ class BrushManager:
 
         self._last_cell = cell
 
+<<<<<<< HEAD
 
     def interpolate(self,cell,last_cell):
         x1,y1=cell
@@ -85,10 +92,27 @@ class BrushManager:
 
 
         
+=======
+        records = self.brush.paint(hit)
+        if not records:
+            return
+
+        if self._current_action is not None:
+            self._current_action.add_records(records)
+
+        rows = [r for r, _, _, _ in records]
+        cols = [c for _, c, _, _ in records]
+        row_min, row_max = min(rows), max(rows) + 1
+        col_min, col_max = min(cols), max(cols) + 1
+        self.renderer.update_colours_region(row_min, row_max, col_min, col_max)
+>>>>>>> 19ac8d62302ecaabd7a8650ec62d7c7d14338913
 
     def end_stroke(self) -> None:
-        """Resets the tracking variable when the mouse button is released"""
+        """Call on mouse release: reset commit undo history."""
         self._last_cell = None
+        if self._current_action is not None and self.undo_manager is not None:
+            self.undo_manager.push(self._current_action)
+        self._current_action = None
 
     def set_size(self, size: int):
         """Change the current brush size."""
@@ -105,18 +129,3 @@ class BrushManager:
     def get_soil_type(self) -> SOIL_TYPES:
         """Return the currently selected soil type."""
         return self.brush.soilType
-
-    def set_paint_mode(self, mode):
-        self.brush.set_paint_mode(mode)
-
-    def set_depth_mode(self, mode):
-        self.brush.set_depth_mode(mode)
-
-    def set_depth_value(self, value: float):
-        self.brush.set_depth_value(value)
-
-    def set_depth_delta(self, value: float):
-        self.brush.set_depth_delta(value)
-
-    def get_paint_mode(self):
-        return self.brush.paintMode
