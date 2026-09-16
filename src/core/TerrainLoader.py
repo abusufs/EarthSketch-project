@@ -10,14 +10,14 @@ elevation elevation elevation... - elevation data
 elevation elevation elevation...
 
 """
-# TODO: maybe add support for .csv files later if needed
+
 
 
 import os # for file operations and path checking
 import re # for whitespace handling and pattern matching
 from typing import List, Union # for type hints
 from pathlib import Path # object-oriented path handling (cleaner than os.path)
-
+import numpy as np
 
 from .Terrain import Terrain 
 
@@ -32,173 +32,181 @@ class TerrainLoader:
     """
     
     @staticmethod # allow calling TerrainLoader.load("file.elv") directly
-    
     def load(file_path: Union[str, Path]) -> Terrain:
-        
+
         file_path = Path(file_path) # convert to Path object if string
-        
+
         # SECURITY & VALIDATION CHECKS
-        
-        # 1. check file exists
+
         if not file_path.exists():
             raise TerrainLoadError("File not found: " + str(file_path))
-        # returns True if the file or directory exists
-        
-        # 1. check its a file (not a directory)
+
         if not file_path.is_file():
             raise TerrainLoadError("Path is a directory, not a file: " + str(file_path))
-        
-        # 2. check file size is manageable
+
         file_size = file_path.stat().st_size
-        # .stat() returns file info (size, permissions, etc.)
-        # .st_size is the file size in bytse
-        
         if file_size == 0: # no data available
             raise TerrainLoadError("File is empty: " + str(file_path))
-        
-        # 3. check file extension
+
         if file_path.suffix.lower() != '.elv':
-            # .suffix gets file extension (e.g., ".txt")
             print("Warning: File extension is '" + file_path.suffix + "', expected '.elv'")
-            # tell user the extension is unusual
-        
+
         # READ & PARSING
-        # we know file is safe now, so we can work with it
-        
+
         try:
-            # try-except block catches any errors during loading
-            
             with open(file_path, 'r', encoding='utf-8') as file:
-                # open file in read ('r') mode using UTF-8 encoding
-                # file closes automatically when we exit this block
-                # encoding='utf-8' handles special characters properly
-                # 'as file' allows a file object variable
-                
+
                 header_line = file.readline().strip()
-                # .strip() removes whitespace and newline characters
-                # should be "width height spacing latitude"
-                
-                if not header_line: # if header_line is empty, file has no content
+                if not header_line:
                     raise TerrainLoadError("File is empty or missing header")
-                
-                # Parse header
+
                 header_parts = header_line.split()
-                # splits on whitespace and creates array
-                
-                if len(header_parts) != 4: # there must be exactly 4 numbers in header
+                if len(header_parts) != 4:
                     raise TerrainLoadError(
                         "Invalid header. Expected 'width height spacing latitude', "
                         "got " + str(len(header_parts)) + " values"
                     )
-                
+
                 try:
                     width = int(header_parts[0])
-                    # parse first value as number of columns
-                    
                     height = int(header_parts[1])
-                    # parse second value as number of rows
-                    
                     spacing = float(header_parts[2])
-                    # parse third value as meters per cell
-                    
                     latitude = float(header_parts[3])
-                    # parse fourth value as geographic loc
-                    
                 except ValueError as e:
                     raise TerrainLoadError("Header contains invalid numeric values: " + str(e))
-                
-                # validate header values
+
                 if width <= 0 or height <= 0:
                     raise TerrainLoadError("Width (" + str(width) + ") and height (" + str(height) + ") must be positive")
-                # terrain obvously cant have zero or negative dimensions
-                
                 if spacing <= 0:
                     raise TerrainLoadError("Grid spacing (" + str(spacing) + ") must be positive")
-                
                 if not (-90 <= latitude <= 90):
                     raise TerrainLoadError("Latitude " + str(latitude) + " must be between -90 and 90")
-                # only valid latitude range is -90 to 90 degrees
-                # this is a universal geography rule
-                
-                # remaining data
-                all_values = []
-                
-                line_number = 1  
-                # track line numbers 
-                
-                for line in file:
-                    # loop through every remaining line in the file
-                    
-                    line_number += 1
-                    # increment line counter
-                    
-                    line = line.strip()
-                    # remove whitespace and newlines
-                    
-                    # skip any empty lines
-                    if not line:
-                        continue
-                        # go to next iteration
-                    
-                    # Split by whitespace
-                    parts = re.split(r'\s+', line)
-                    # re.split(pattern, string) splits by regular expression
-                    # r'\s+' means "one or more whitespace characters"
-                    # handles spaces, tabs, multiple spaces, etc.
-                    
-                    for part in parts:
-                        if part:  # skip any empty strings
-                            try:
-                                all_values.append(float(part))
-                                # convert each number to float and add to list
-                            except ValueError:
-                                raise TerrainLoadError(
-                                    "Line " + str(line_number) + ": Invalid number '" + part + "'"
-                                )
-                            # if any conversion fails, tell user which line
-                
-                # check we have expected number of values
-                expected_count = width * height
-                
-                actual_count = len(all_values)
-                # how many values we actually got
-                
-                if actual_count != expected_count:
-                    raise TerrainLoadError(
-                        "Expected " + str(expected_count) + " elevation values, got " + str(actual_count) + ". "
-                        "Check that the file contains " + str(height) + " rows of " + str(width) + " values."
-                    )
-                # counts dont match = file is corrupted or wrong format
-    
-                elevations = []
-                
-                idx = 0
-                # index into flat list of values
-                
-                for row in range(height):
-                    # for each row (0 to height-1)
-                    
-                    row_values = []
-                    
-                    for col in range(width):
-                        # for each column (0 to width-1)
-                        
-                        row_values.append(all_values[idx])
-                        # get next value from flat list
-                        idx += 1
-                        # move to next index
-                    
-                    elevations.append(row_values)
-                    # add this row to the 2D grid
-                
-                # Create and return Terrain object
-                terrain = Terrain(width, height, spacing, latitude, elevations)
-                
-                return terrain
-                # return loaded Terrain object
-                
+
+                # Read everything after the header in one go so we can decide
+                # whether this is a band-structured file (new TerrainSaver
+                # format: "BAND: <name>" sections) or a legacy plain
+                # elevation-only file (old format, e.g. the sample .elv files
+                # in data/). Both must keep working.
+                remaining_lines = file.readlines()
+
         except OSError as e:
-            raise TerrainLoadError("Error reading file: " + str(e)) # OS-level error (permissions, disk full, etc.)
-        
+            raise TerrainLoadError("Error reading file: " + str(e))
         except UnicodeDecodeError as e:
             raise TerrainLoadError("File encoding error (try saving as UTF-8): " + str(e))
+
+        has_bands = any(line.strip().upper().startswith("BAND:") for line in remaining_lines)
+
+        if has_bands:
+            bands = TerrainLoader._parse_bands(remaining_lines, width, height)
+
+            if "elevation" not in bands:
+                raise TerrainLoadError("File has BAND sections but is missing a required 'BAND: elevation' section")
+
+            terrain = Terrain(width, height, spacing, latitude, bands["elevation"])
+
+            # Soil bands are optional — if present, they override the
+            # gradient-aware defaults Terrain.__init__ already set up.
+            if "sand" in bands and "silt" in bands and "clay" in bands:
+                terrain.sand = bands["sand"]
+                terrain.silt = bands["silt"]
+                terrain.clay = bands["clay"]
+            elif any(b in bands for b in ("sand", "silt", "clay")):
+                raise TerrainLoadError("File must include all three of BAND: sand / silt / clay, or none of them")
+
+            if "depth" in bands:
+                terrain.depth = bands["depth"]
+
+            if not terrain.validate_soil_data():
+                raise TerrainLoadError("Loaded soil data failed validation (percentages/depth out of range)")
+
+            return terrain
+
+        # Legacy plain elevation-only format — unchanged behaviour.
+        elevations = TerrainLoader._parse_grid(remaining_lines, width, height, start_line_number=1)
+        return Terrain(width, height, spacing, latitude, elevations)
+
+    @staticmethod
+    def _parse_grid(lines, width: int, height: int, start_line_number: int) -> list:
+        """Parse `height` rows of `width` whitespace-separated floats out of `lines`."""
+        expected_count = width * height
+        text = "".join(lines)
+        tokens = text.split()
+
+        if len(tokens) == expected_count:
+            try:
+                flat = np.array(tokens, dtype=np.float64)
+                return flat.reshape(height, width)
+            except ValueError:
+                pass  # fall through to the slow path so we can report which value is bad
+
+        # Slow path: only hit for malformed files, so speed doesn't matter here.
+        return TerrainLoader._parse_grid_slow(lines, width, height, start_line_number)
+
+    @staticmethod
+    def _parse_grid_slow(lines, width: int, height: int, start_line_number: int) -> list:
+        """Original line-by-line parser — kept only for precise error messages on bad files."""
+        all_values = []
+        line_number = start_line_number
+
+        for line in lines:
+            line_number += 1
+            line = line.strip()
+            if not line:
+                continue
+            for part in re.split(r'\s+', line):
+                if part:
+                    try:
+                        all_values.append(float(part))
+                    except ValueError:
+                        raise TerrainLoadError(
+                            "Line " + str(line_number) + ": Invalid number '" + part + "'"
+                        )
+
+        expected_count = width * height
+        actual_count = len(all_values)
+        if actual_count != expected_count:
+            raise TerrainLoadError(
+                "Expected " + str(expected_count) + " values, got " + str(actual_count) + ". "
+                "Check that the section contains " + str(height) + " rows of " + str(width) + " values."
+            )
+
+        grid = []
+        idx = 0
+        for _ in range(height):
+            row_values = []
+            for _ in range(width):
+                row_values.append(all_values[idx])
+                idx += 1
+            grid.append(row_values)
+        return grid
+
+    @staticmethod
+    def _parse_bands(lines, width: int, height: int) -> dict:
+        """Split a band-structured file into {band_name: grid} using 'BAND: <name>' markers."""
+        KNOWN_BANDS = {"elevation", "sand", "silt", "clay", "depth"}
+        bands = {}
+        current_name = None
+        current_lines = []
+
+        def flush():
+            if current_name is not None:
+                if current_name in bands:
+                    raise TerrainLoadError(f"Duplicate BAND section: '{current_name}'")
+                bands[current_name] = TerrainLoader._parse_grid(current_lines, width, height, start_line_number=0)
+
+        for raw_line in lines:
+            stripped = raw_line.strip()
+            if stripped.upper().startswith("BAND:"):
+                flush()
+                current_name = stripped.split(":", 1)[1].strip().lower()
+                if current_name not in KNOWN_BANDS:
+                    raise TerrainLoadError(f"Unknown BAND type: '{current_name}'")
+                current_lines = []
+            else:
+                current_lines.append(raw_line)
+        flush()
+
+        if current_name is None:
+            raise TerrainLoadError("File contains no valid BAND sections")
+
+        return bands
