@@ -1,42 +1,46 @@
 """
-Tracks undo/redo history for brush strokes.
+Tracks undo/redo history for brush strokes (soil painting and depth sculpting),
+using whole-region numpy snapshots.
 """
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Tuple
+from typing import Dict, List, Optional
+import numpy as np
 from ..core.Terrain import Terrain
 from ..rendering.Renderer import Renderer
-
-SoilTuple = Tuple[float, float, float]  # (sand, silt, clay)
 
 
 @dataclass
 class PaintAction:
     """
     One undoable unit of work — a full brush stroke, mouse-down to mouse-up.
-    Stores the FIRST 'before' value seen per cell (so repainting the same
-    cell mid-stroke doesn't lose the true pre-stroke value) and the LATEST
-    'after' value.
+    Bounds grow as the stroke is painted; before/after are numpy snapshots
+    of that final bounding box, filled in once at end_stroke.
     """
-    before: Dict[Tuple[int, int], SoilTuple] = field(default_factory=dict)
-    after: Dict[Tuple[int, int], SoilTuple] = field(default_factory=dict)
+    row_min: Optional[int] = None
+    row_max: Optional[int] = None
+    col_min: Optional[int] = None
+    col_max: Optional[int] = None
+    before: Dict[str, np.ndarray] = field(default_factory=dict)
+    after: Dict[str, np.ndarray] = field(default_factory=dict)
 
-    def add_records(self, records: List[Tuple[int, int, SoilTuple, SoilTuple]]) -> None:
-        for row, col, before_val, after_val in records:
-            key = (row, col)
-            if key not in self.before:
-                self.before[key] = before_val
-            self.after[key] = after_val
+    def expand_bounds(self, row_min: int, row_max: int, col_min: int, col_max: int) -> None:
+        if self.row_min is None:
+            self.row_min, self.row_max = row_min, row_max
+            self.col_min, self.col_max = col_min, col_max
+        else:
+            self.row_min = min(self.row_min, row_min)
+            self.row_max = max(self.row_max, row_max)
+            self.col_min = min(self.col_min, col_min)
+            self.col_max = max(self.col_max, col_max)
 
     def is_empty(self) -> bool:
-        return len(self.before) == 0
+        return self.row_min is None
 
 
 class UndoManager:
     """
-    Bounded undo/redo history of PaintActions. Operates directly on the
-    Terrain's soil grids and asks the Renderer to refresh only the region
-    that changed.
+    Bounded undo/redo history of PaintActions.
     """
 
     def __init__(self, terrain: Terrain, renderer: Renderer, max_history: int = 100):
@@ -52,13 +56,13 @@ class UndoManager:
         self._undo_stack.append(action)
         if len(self._undo_stack) > self.max_history:
             self._undo_stack.pop(0)
-        self._redo_stack.clear()  # new action invalidates redo history
+        self._redo_stack.clear()
 
     def undo(self) -> bool:
         if not self._undo_stack:
             return False
         action = self._undo_stack.pop()
-        self._apply(action.before)
+        self._apply(action, action.before)
         self._redo_stack.append(action)
         return True
 
@@ -66,7 +70,7 @@ class UndoManager:
         if not self._redo_stack:
             return False
         action = self._redo_stack.pop()
-        self._apply(action.after)
+        self._apply(action, action.after)
         self._undo_stack.append(action)
         return True
 
@@ -80,17 +84,16 @@ class UndoManager:
         self._undo_stack.clear()
         self._redo_stack.clear()
 
-    def _apply(self, snapshots: Dict[Tuple[int, int], SoilTuple]) -> None:
-        if not snapshots:
-            return
-        for (row, col), (sand, silt, clay) in snapshots.items():
-            self.terrain.sand[row][col] = sand
-            self.terrain.silt[row][col] = silt
-            self.terrain.clay[row][col] = clay
+    def _apply(self, action: PaintAction, data: Dict[str, np.ndarray]) -> None:
+        r0, r1 = action.row_min, action.row_max
+        c0, c1 = action.col_min, action.col_max
+
+        self.terrain.sand[r0:r1, c0:c1] = data['sand']
+        self.terrain.silt[r0:r1, c0:c1] = data['silt']
+        self.terrain.clay[r0:r1, c0:c1] = data['clay']
+        self.terrain.depth[r0:r1, c0:c1] = data['depth']
         self.terrain.is_soil_modified = True
 
-        rows = [r for r, _ in snapshots]
-        cols = [c for _, c in snapshots]
-        row_min, row_max = min(rows), max(rows) + 1
-        col_min, col_max = min(cols), max(cols) + 1
-        self.renderer.update_colours_region(row_min, row_max, col_min, col_max)
+        # Renderer only visualizes soil today; harmless no-op recolor for depth-only undos.
+        # TODO(depth visualization): trigger a depth-visual refresh here too, once it exists.
+        self.renderer.update_colours_region(r0, r1, c0, c1)

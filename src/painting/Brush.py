@@ -12,7 +12,8 @@ import numpy as np
 
 SOIL_TYPES = Literal["sand", "silt", "clay"]
 PAINT_MODES = Literal["soil","depth"]
-DEPTH_MODES = Literal["set", "add", "subtract"]
+EFFECT_MODES = Literal["constant", "gaussian", "intelligent"]
+DEPTH_EDIT_MODES = Literal["set", "add", "subtract"]
 
 class Brush:
     """
@@ -25,12 +26,13 @@ class Brush:
         self.soilType = soilType
 
         self.paintMode: PAINT_MODES  = "soil"
-        self.depthMode: DEPTH_MODES = "set"
+        self.depthMode: EFFECT_MODES = "constant"
+        self.depthEditMode: DEPTH_EDIT_MODES = "add"
         self.depthValue: float = 1.0
         self.depthDelta: float = 0.1
 
-        self._mask_cache: Optional[np.ndarray] =None
-        self._mask_radius: Optional[int] =None
+        self._weight_cache: Optional[np.ndarray] =None
+        self._weight_radius: Optional[int] =None
 
     def set_size(self, size: int)-> None:
         """Sets the brush size."""
@@ -57,18 +59,67 @@ class Brush:
     def set_paint_mode(self,mode: PAINT_MODES) -> None:
         self.paintMode = mode
 
-    def set_depth_mode(self,mode: DEPTH_MODES) -> None:
-        self.depthMode = mode
+    def set_effect_type(self, effect: EFFECT_MODES) -> None:
+        if effect not in ("constant", "gaussian", "intelligent"):
+            raise ValueError("Effect type must be 'constant', 'gaussian' or 'intelligent'.")
+        self.effectType = effect
+
+    def set_depth_mode(self, mode: DEPTH_EDIT_MODES) -> None:
+        if mode not in ("set", "add", "subtract"):
+            raise ValueError("Depth edit mode must be 'set', 'add' or 'subtract'.")
+        self.depthEditMode = mode
+
 
     def set_depth_delta(self, delta: float) ->None:
         self.depthDelta =max(0.0,delta)
 
-    def _get_mask(self, radius: float) -> None:
-        if self._mask_cache is None or self._mask_radius != radius:
-            dr,dc = np.ogrid[-radius:radius+1,-radius:radius+1]
-            self._mask_cache = dr*dr + dc*dc <= radius*radius
-            self._mask_radius = radius
-        return self._mask_cache
+    def _get_weights(self, radius: int, center_row: int, center_col: int) -> np.ndarray:
+        dr, dc = np.ogrid[-radius:radius+1, -radius:radius+1]
+        dist_sq = dr*dr + dc*dc
+        circle = dist_sq <= radius*radius
+
+        if self.effectType == "constant":
+            return circle.astype(np.float32)
+
+        if self.effectType == "gaussian":
+            sigma = max(radius / 2.0, 1e-3)
+            weights = np.exp(-dist_sq / (2 * sigma**2)).astype(np.float32)
+            weights[~circle] = 0.0
+            return weights
+
+        # "intelligent"
+        return self._intelligent_weights(radius, center_row, center_col, circle)
+
+    def _intelligent_weights(self, radius, center_row, center_col, circle) -> np.ndarray:
+        sigma = max(radius / 2.0, 1e-3)
+        dr, dc = np.ogrid[-radius:radius+1, -radius:radius+1]
+        dist_sq = dr*dr + dc*dc
+        base = np.exp(-dist_sq / (2 * sigma**2)).astype(np.float32)
+
+        row_min, row_max = center_row - radius, center_row + radius + 1
+        col_min, col_max = center_col - radius, center_col + radius + 1
+
+        # Sample terrain gradient magnitude over the same footprint, clamped to bounds
+        full_grad = self.terrain.get_gradient_magnitude()  # cache this per-stroke if slow
+        r0, r1 = max(0, row_min), min(row_max, self.terrain.height)
+        c0, c1 = max(0, col_min), min(col_max, self.terrain.width)
+
+        grad_region = np.zeros_like(base)
+        if r1 > r0 and c1 > c0:
+            grad_region[r0 - row_min:r1 - row_min, c0 - col_min:c1 - col_min] = \
+                full_grad[r0:r1, c0:c1]
+
+        # Steeper slope -> less effect. Normalize by a soft scale so units don't blow up.
+        slope_factor = 1.0 / (1.0 + grad_region * 5.0)  # tune the 5.0 scaling to taste
+        weights = base * slope_factor
+        weights[~circle] = 0.0
+        return weights
+    
+    def _get_circle_mask(self, radius: int) -> np.ndarray:
+        """Boolean footprint, shaped (2*radius+1, 2*radius+1) — used for depth edits, which are on/off, not blended."""
+        dr, dc = np.ogrid[-radius:radius + 1, -radius:radius + 1]
+        return (dr * dr + dc * dc) <= radius * radius
+
     def paint(self, hit: RaycastHit) -> List[Tuple[int, int, Tuple[float, float, float], Tuple[float, float, float]]]:
         """
         Paint the terrain in a circular area around the clicked location.
@@ -78,21 +129,25 @@ class Brush:
         center_row = hit.cell_row
         center_col = hit.cell_col
         radius = self.size // 2
-        radius_sq = radius * radius
+        row_min, row_max = center_row - radius, center_row + radius + 1
+        col_min, col_max = center_col - radius, center_col + radius + 1
 
-        records = []
-        for row in range(center_row - radius, center_row + radius + 1):
-            dr = row - center_row
-            for col in range(center_col - radius, center_col + radius + 1):
-                dc = col - center_col
-                if dr * dr + dc * dc <= radius_sq and self._is_valid_cell(row, col):
-                    before = self.terrain.get_soil_texture(row, col)
-                    self._paint_cell(row, col)
-                    after = self.terrain.get_soil_texture(row, col)
-                    records.append((row, col, before, after))
-        return records
+        r0, r1 = max(0, row_min), min(row_max, self.terrain.height)
+        c0, c1 = max(0, col_min), min(col_max, self.terrain.width)
+        if r0 >= r1 or c0 >= c1:
+            return None
+
+        if self.paintMode == "soil":
+            weights = self._get_weights(radius, center_row, center_col)
+            self._paint_soil(row_min, row_max, col_min, col_max, weights)
+        else:  # "depth"
+            mask = self._get_circle_mask(radius)
+            self._paint_depth(row_min, row_max, col_min, col_max, mask)
+
+        return (r0, r1, c0, c1)
+
     
-    def _paint_soil(self,row_min,row_max,col_min,col_max,mask)->None:
+    def _paint_soil(self,row_min,row_max,col_min,col_max,weights)->None:
         targets = {"sand": (100.0,0.0,0.0),"silt": (0.0,100.0,0.0),"clay": (0.0,0.0,100.0),}
         sand_t,silt_t,clay_t = targets[self.soilType]
 
@@ -102,7 +157,7 @@ class Brush:
             (self.terrain.clay, clay_t),
         ):
             
-            self.terrain.apply_mask_update(array, row_min,row_max,col_min,col_max,mask,update_fn = lambda current, t=target: np.full_like(current,t),)
+            self.terrain.apply_weighted_update(array, row_min, row_max, col_min, col_max, weights, target)
 
     def _paint_depth(self,row_min,row_max,col_min,col_max,mask)->None:
         if self.depthMode == "set":
@@ -117,25 +172,4 @@ class Brush:
         self.terrain.apply_mask_update(self.terrain.depth, row_min,row_max,col_min,col_max,mask,update_fn = fn)
 
 
-    def _paint_cell(self, row: int, col: int) -> None:
-        """Paint a single terrain cell."""
-
-        # Checks if cell is inside the terrain.
-        if not self._is_valid_cell(row, col):
-            return
-        #print(f"[DEBUG] _paint_cell using self.soilType={self.soilType!r} at ({row},{col})")
-
-        #change the soil being changed depending on the soiltype of the object
-        if self.soilType == "sand":
-            self.terrain.set_soil_texture(row, col, sand=100.0, silt=0.0, clay=0.0)
-
-        elif self.soilType == "silt":
-            self.terrain.set_soil_texture(row, col, sand=0.0, silt=100.0, clay=0.0)
-
-        elif self.soilType == "clay":
-            self.terrain.set_soil_texture(row, col, sand=0.0, silt=0.0, clay=100.0)
-
-    def _is_valid_cell(self, row: int, col: int) -> bool:
-        """Check whether a grid cell exists."""
-
-        return ( 0 <= row < self.terrain.height and 0 <= col < self.terrain.width)
+    
