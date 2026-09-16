@@ -20,16 +20,25 @@ class Terrain:
         if spacing <= 0: # spacing needs to be greater than 0
             raise ValueError(f"Grid spacing ({spacing}) must be positive")
         
-        if len(elevations) != height: # check rows match height
-            raise ValueError(f"Expected {height} rows in elevations, got {len(elevations)}")
-        
-        for row_idex, row in enumerate(elevations): # validate the elevation grid
-            if len(row) != width: # each row should have width number of columns
-                raise ValueError(f"Row {row_idex}: Expected {width} columns, got {len(row)}")
-          
-        for val in row: # check for invalid elevation vals
-                if not isinstance(val, (int, float, np.floating)): # make sure all values are numbers
-                    raise TypeError(f'Elevation value must be numeric, got {type(val)}')
+        if isinstance(elevations, np.ndarray):
+            # Fast path: whole-grid validation in C, no Python loop over 1M cells.
+            if elevations.ndim != 2 or elevations.shape != (height, width):
+                raise ValueError(f"Expected elevation grid of shape ({height}, {width}), got {elevations.shape}")
+            if not np.issubdtype(elevations.dtype, np.number):
+                raise TypeError(f'Elevation value must be numeric, got {elevations.dtype}')
+            if not np.isfinite(elevations).all():
+                raise ValueError("Elevation grid contains NaN or infinite values")
+        else:
+            if len(elevations) != height: # check rows match height
+                raise ValueError(f"Expected {height} rows in elevations, got {len(elevations)}")
+
+            for row_idex, row in enumerate(elevations): # validate the elevation grid
+                if len(row) != width: # each row should have width number of columns
+                    raise ValueError(f"Row {row_idex}: Expected {width} columns, got {len(row)}")
+
+                for val in row: # check for invalid elevation vals
+                    if not isinstance(val, (int, float)): # make sure all values are numbers
+                        raise TypeError(f'Elevation value must be numeric, got {type(val)}')
                     
         self.width = width  # width in grid cells
         self.height = height  # height in grid cells
@@ -41,11 +50,54 @@ class Terrain:
         #  soil needs defaults 
         #  "for _ in range(width)" meaning we don't care about the loop variable
         
-        self.sand = np.full((height, width), 50.0, dtype=np.float32) # default sand 50%
-        self.silt = np.full((height, width), 30.0, dtype=np.float32) # default silt 30%
-        self.clay = np.full((height, width), 20.0, dtype=np.float32) # default clay 20%
-        self.depth = np.full((height, width), 1.0, dtype=np.float32) # default depth 1m
+        self._initialize_soil_from_terrain() # * gradient/elevation-aware defaults, not flat constants
         self.is_soil_modified = False 
+
+        """Slope magnitude (rise/run) at each cell via central differences."""
+         
+    def _compute_slope(self) -> np.ndarray:
+        elev = np.asarray(self.elevations, dtype=np.float64)
+        dzdy, dzdx = np.gradient(elev, self.spacing)
+        return np.sqrt(dzdx**2 + dzdy**2)
+        
+
+    def _initialize_soil_from_terrain(self) -> None:
+        """
+        Gradient/elevation-aware default soil init (replaces flat constants).
+        - Sand can't hold on slopes steeper than ~35 deg (angle of repose for
+          dry sand) -> sand fraction decays with slope, silt/clay compensate.
+        - Depth is erosion-limited on steep ground, and thicker in local
+          topographic lows where material accumulates.
+        """
+        slope = self._compute_slope()
+        slope_deg = np.degrees(np.arctan(slope))
+        
+        ref_angle = max(np.percentile(slope_deg, 90), 1e-3)  # this terrain's own "steep" threshold
+        steepness = np.clip(slope_deg / ref_angle, 0.0, 1.0)
+
+        base_sand, base_silt, base_clay = 50.0, 30.0, 20.0
+        sand = base_sand * (1.0 - 0.8 * steepness)
+        freed = base_sand - sand
+        silt = base_silt + freed * 0.55
+        clay = base_clay + freed * 0.45
+        total = sand + silt + clay
+        sand, silt, clay = sand / total * 100.0, silt / total * 100.0, clay / total * 100.0
+
+        elev = np.array(self.elevations, dtype=np.float64)
+        padded = np.pad(elev, 1, mode='edge')
+        local_mean = (padded[0:-2,0:-2]+padded[0:-2,1:-1]+padded[0:-2,2:]+
+                      padded[1:-1,0:-2]+padded[1:-1,1:-1]+padded[1:-1,2:]+
+                      padded[2:,  0:-2]+padded[2:,  1:-1]+padded[2:,  2:]) / 9.0
+        lowness = np.clip(local_mean - elev, 0, None)
+        lowness_norm = lowness / (lowness.max() + 1e-6)
+
+        depth = 1.0 * np.exp(-2.0 * steepness) * (0.6 + 0.8 * lowness_norm)
+        depth = np.clip(depth, 0.05, None)  # thin skin everywhere, never literally bare
+
+        self.sand = sand
+        self.silt = silt
+        self.clay = clay
+        self.depth = depth
         
     def print_summary(self):
         
@@ -132,7 +184,7 @@ class Terrain:
     def set_soil_depth(self, row: int, col: int, depth: float) -> None: # set siol depth in meters
         self._validate_coordinates(row, col)
         
-        SoilValidator.validate_soil_depth(row, col) # depth cant be negative because soil cant go above ground
+        SoilValidator.validate_soil_depth(depth) # depth cant be negative because soil cant go above ground
         
         self.depth[row][col] = depth # update depth
         
@@ -200,29 +252,25 @@ class Terrain:
             raise IndexError(f"Column {col} out of bounds (0-{self.width-1})")
             # same for column
     
-    def validate_soil_data(self) -> bool: # check if all soil data is valid
-        # user might have painted weird values, this catches it
-        try:
-            for row in range(self.height):
-                for col in range(self.width):
-                    # loop through every cell in the grid
-                    
-                    SoilValidator.validate_soil_data(
-                        sand = self.sand[row][col],
-                        silt = self.silt[row][col],
-                        clay = self.clay[row][col],
-                        depth = self.depth[row][col]
-                    )                
+    def validate_soil_data(self) -> bool:
+        sand = np.asarray(self.sand, dtype=np.float64)
+        silt = np.asarray(self.silt, dtype=np.float64)
+        clay = np.asarray(self.clay, dtype=np.float64)
+        depth = np.asarray(self.depth, dtype=np.float64)
 
-            
-            return True # all checks were passed
-        except TerrainValidationError:
+        in_range = lambda a: bool(a.min() >= 0) and bool(a.max() <= 100)
+        if not (in_range(sand) and in_range(silt) and in_range(clay)):
             return False
-       
-    
-    # Statistics - useful for later analysis
-    # user might want to know certain information 
-    
+
+        total = sand + silt + clay
+        if not bool(np.abs(total - 100.0).max() <= 0.01):
+            return False
+
+        if not bool(depth.min() >= 0):
+            return False
+
+        return True
+        
     def get_elevation_stats(self) -> dict: # return statistics about elevation data
         
         flat = [val for row in self.elevations for val in row]
@@ -324,7 +372,7 @@ class Terrain:
         lines.append(depth)
 
         return lines #return the list
-
+    
     def apply_mask_update(self,array,r_min,r_max,c_min,c_max, mask, update_fn):
         """
         Apply update_fn to the cells of `array` that fall inside `mask`,
@@ -342,7 +390,6 @@ class Terrain:
         region[sub_mask] = update_fn(region[sub_mask])
 
         self.is_soil_modified = True
-
 
 #Method for converting a matrix of data from terrain object into a single string
     def toString(self,matrix: List[List[float]])-> str:
