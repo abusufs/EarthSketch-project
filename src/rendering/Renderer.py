@@ -225,7 +225,7 @@ class Renderer:
             clay = np.array([row[c0:c1] for row in self.terrain.clay[r0:r1]], dtype=np.float32)
             region = (np.stack([sand, silt, clay], axis=-1) / 100.0).astype(np.float32)
         else:
-            depth_full =np.asarray(self.terrain.depth,ntype=np.float32)
+            depth_full =np.asarray(self.terrain.depth,dtype=np.float32)
             depth_min,depth_max=float(depth_full.min()),float(depth_full.max())
             depth_region = np.array([row[c0:c1] for row in self.terrain.depth[r0:r1]], dtype=np.float32)
             region = self._depth_ramp_colours(depth_region,depth_min,depth_max).astype(np.float32)

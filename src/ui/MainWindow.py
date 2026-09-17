@@ -256,14 +256,14 @@ class MainWindow(QMainWindow):
             # Use QEvent.Type constants (or the int constants)
             if event_type == QEvent.Type.MouseButtonPress:
                 self.mouse_press_event(event)
-                return True if event.button() == Qt.LeftButton else False
+                return True 
             elif event_type == QEvent.Type.MouseMove:
                 if self.is_stroking:
                     self.mouse_move_event(event)
                     return True
             elif event_type == QEvent.Type.MouseButtonRelease:
                 self.mouse_release_event(event)
-                return True if event.button() == Qt.LeftButton else False
+                return True 
             elif event_type == QEvent.Type.Wheel:
                 self.wheel_event(event)
                 return True

@@ -29,7 +29,7 @@ class Brush:
         self.soilTarget: Tuple[float, float, float] = self.terrain.get_soil_comp(0,0)
 
         self.paintMode: PAINT_MODES  = "soil"
-        self.depthMode: EFFECT_MODES = "constant"
+        self.effectType: EFFECT_MODES = "constant"
         self.depthEditMode: DEPTH_EDIT_MODES = "add"
         self.depthValue: float = 1.0
         self.depthDelta: float = 0.1
@@ -86,7 +86,7 @@ class Brush:
             weights[~circle] = 0.0
             return weights
 
-        # "intelligent"
+        
         return self._intelligent_weights(radius, center_row, center_col, circle)
 
     def _intelligent_weights(self, radius, center_row, center_col, circle) -> np.ndarray:
@@ -98,7 +98,7 @@ class Brush:
         row_min, row_max = center_row - radius, center_row + radius + 1
         col_min, col_max = center_col - radius, center_col + radius + 1
 
-        # Sample terrain gradient magnitude over the same footprint, clamped to bounds
+        
         full_grad = self.terrain.get_gradient_magnitude()  # cache this per-stroke if slow
         r0, r1 = max(0, row_min), min(row_max, self.terrain.height)
         c0, c1 = max(0, col_min), min(col_max, self.terrain.width)
@@ -108,8 +108,8 @@ class Brush:
             grad_region[r0 - row_min:r1 - row_min, c0 - col_min:c1 - col_min] = \
                 full_grad[r0:r1, c0:c1]
 
-        # Steeper slope -> less effect. Normalize by a soft scale so units don't blow up.
-        slope_factor = 1.0 / (1.0 + grad_region * 5.0)  # tune the 5.0 scaling to taste
+        # Steeper slope is less effect. Normalize by a soft scale so units don't blow up.
+        slope_factor = 1.0 / (1.0 + grad_region * 5.0) 
         weights = base * slope_factor
         weights[~circle] = 0.0
         return weights
@@ -140,8 +140,8 @@ class Brush:
             weights = self._get_weights(radius, center_row, center_col)
             self._paint_soil(row_min, row_max, col_min, col_max, weights)
         else:  # "depth"
-            mask = self._get_circle_mask(radius)
-            self._paint_depth(row_min, row_max, col_min, col_max, mask)
+            weights = self._get_weights(radius, center_row, center_col)
+            self._paint_depth(row_min, row_max, col_min, col_max, weights)
 
         return (r0, r1, c0, c1)
 
@@ -158,17 +158,17 @@ class Brush:
             
             self.terrain.apply_weighted_update(array, row_min, row_max, col_min, col_max, weights, target)
 
-    def _paint_depth(self,row_min,row_max,col_min,col_max,mask)->None:
-        if self.depthMode == "set":
+    def _paint_depth(self,row_min,row_max,col_min,col_max,weights)->None:
+        if self.depthEditMode == "set":
             value = self.depthValue
-            fn = lambda current: np.full_like(current,value)
-        elif self.depthMode == "add":
+            fn = lambda current,w: current *(1-w)+value*w
+        elif self.depthEditMode == "add":
             delta = self.depthDelta
-            fn = lambda current: np.clip(current+delta,0,None)
+            fn = lambda current,w: np.clip(current+delta*w,0,None)
         else:
             delta =self.depthDelta
-            fn = lambda current: np.clip(current-delta,0,None)
-        self.terrain.apply_mask_update(self.terrain.depth, row_min,row_max,col_min,col_max,mask,update_fn = fn)
+            fn = lambda current,w: np.clip(current-delta*w,0,None)
+        self.terrain.apply_weighed_depth_update(self.terrain.depth, row_min,row_max,col_min,col_max,weights,update_fn = fn)
 
 
     

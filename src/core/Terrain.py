@@ -376,7 +376,7 @@ class Terrain:
 
         return lines #return the list
     
-    def apply_mask_update(self,array,r_min,r_max,c_min,c_max, mask, update_fn):
+    def apply_weighed_depth_update(self,array,r_min,r_max,c_min,c_max, weights, update_fn):
         """
         Apply update_fn to the cells of `array` that fall inside `mask`,
         clipped to the terrain's bounds. update_fn receives the current
@@ -388,9 +388,26 @@ class Terrain:
         if r0>r1 or c0>c1:
             return
 
-        sub_mask = mask[r0-r_min:r1 - r_min, c0 -c_min:c1-c_min]
+        sub_weights = weights[r0-r_min:r1 - r_min, c0 -c_min:c1-c_min]
         region = array[r0:r1, c0:c1]
-        region[sub_mask] = update_fn(region[sub_mask])
+        region[:] = update_fn(region, sub_weights)
+
+        self.is_soil_modified = True
+
+    def apply_weighted_update(self, array, r_min, r_max, c_min, c_max, weights, target):
+        """
+        Blend `target` into `array` within the clamped region using per-cell
+        weights in [0.0, 1.0]. `weights` must be shaped for the *unclamped*
+        (r_min, r_max, c_min, c_max) box; `target` is a scalar or broadcastable array.
+        """
+        r0, r1 = max(0, r_min), min(r_max, self.height)
+        c0, c1 = max(0, c_min), min(c_max, self.width)
+        if r0 >= r1 or c0 >= c1:
+            return
+
+        sub_weights = weights[r0 - r_min:r1 - r_min, c0 - c_min:c1 - c_min]
+        region = array[r0:r1, c0:c1]
+        region[:] = region * (1.0 - sub_weights) + target * sub_weights
 
         self.is_soil_modified = True
 
