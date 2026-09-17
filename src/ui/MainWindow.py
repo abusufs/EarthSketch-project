@@ -19,8 +19,9 @@ from PySide6.QtWidgets import (
     QMessageBox,
 )
 from PySide6.QtCore import Qt, QEvent
-from PySide6.QtGui import QMouseEvent, QWheelEvent, QKeySequence
+from PySide6.QtGui import QMouseEvent, QWheelEvent, QShortcut, QKeySequence
 from ..painting.UndoManager import UndoManager
+from .UserGuide import UserGuideDialog
 
 
 # Import our project classes
@@ -174,6 +175,19 @@ class MainWindow(QMainWindow):
         file_group.setLayout(file_layout)
         sidebar.addWidget(file_group)
 
+        #  Help
+        help_group = QGroupBox("Help")
+        help_layout = QVBoxLayout()
+
+        self.btnGuide = QPushButton("User Guide")
+        self.btnGuide.setToolTip("Open the interactive user guide (F1)")
+        help_layout.addWidget(self.btnGuide)
+
+        help_group.setLayout(help_layout)
+        sidebar.addWidget(help_group)
+
+        self._guide_dialog = None
+
         # Push everything up
         sidebar.addStretch()
 
@@ -202,6 +216,8 @@ class MainWindow(QMainWindow):
         self.toolCombo.currentTextChanged.connect(self.change_tool)
         self.btnUndo.clicked.connect(self.undo)
         self.btnRedo.clicked.connect(self.redo)
+        self.btnGuide.clicked.connect(self.open_user_guide)
+        QShortcut(QKeySequence("F1"), self, self.open_user_guide)
 
     # Mouse Events (for Camera controls)
 
@@ -209,6 +225,15 @@ class MainWindow(QMainWindow):
         """Connect mouse events to the plotter interactor."""
         # PyVista's interactor gives us mouse events via Qt
         self.renderer.interactor.installEventFilter(self)
+
+    def open_user_guide(self):
+        """Open the interactive user guide (non-modal, so it can stay open
+        beside the app while the user follows along)."""
+        if self._guide_dialog is None:
+            self._guide_dialog = UserGuideDialog(self)
+        self._guide_dialog.show()
+        self._guide_dialog.raise_()
+        self._guide_dialog.activateWindow()
 
     def eventFilter(self, obj, event):
         """Handle mouse events on the plotter."""
