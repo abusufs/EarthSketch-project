@@ -258,7 +258,7 @@ class MainWindow(QMainWindow):
                 self.mouse_press_event(event)
                 return True 
             elif event_type == QEvent.Type.MouseMove:
-                if self.is_stroking:
+                if self.is_stroking or self.is_orbiting:
                     self.mouse_move_event(event)
                     return True
             elif event_type == QEvent.Type.MouseButtonRelease:
@@ -279,13 +279,19 @@ class MainWindow(QMainWindow):
 
         # Right-click camera rotation
         if self.is_orbiting and self.camera is not None:
-            dx = event.position().x() - self.last_mouse_x
-            dy = event.position().y() - self.last_mouse_y
+            if not (event.buttons() & Qt.RightButton):
+                self.is_orbiting=False
+                return
 
-            self.camera.orbit(dx * 0.3, dy * 0.3)
 
-            self.last_mouse_x = event.position().x()
-            self.last_mouse_y = event.position().y()
+
+        dx = event.position().x() - self.last_mouse_x
+        dy = event.position().y() - self.last_mouse_y
+
+        self.camera.orbit(dx * 0.3, dy * 0.3)
+
+        self.last_mouse_x = event.position().x()
+        self.last_mouse_y = event.position().y()
 
     def mouse_press_event(self, event: QMouseEvent):
         """Left-click paints, right-click rotates the camera."""
@@ -476,8 +482,12 @@ class MainWindow(QMainWindow):
 
     def _on_brush_depth_changed(self, value: int):
         self.brushDepthValue.setText(str(value))
-        if self.brush_manager is not None:
+        if self.brush_manager is  None:
+            return
+        if self.depthModeCombo.currentText().lower() =="set":
             self.brush_manager.set_depth_value(float(value))
+        else:
+            self.brush_manager.set_depth_delta(float(value))
 
     # Internal Setup Methods
 

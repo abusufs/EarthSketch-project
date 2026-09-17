@@ -156,7 +156,7 @@ class Renderer:
 
     def set_colour_mode(self,colourmode:COLOUR_MODES)->None:
         if colourmode not in ("soil","depth"):
-            raise ValueError(f"Colour mode must be 'soil' or 'depth', got {mode!r}")
+            raise ValueError(f"Colour mode must be 'soil' or 'depth', got {colourmode!r}")
         if colourmode==self.colour_mode:
             return
         self.colour_mode=colourmode
@@ -229,6 +229,7 @@ class Renderer:
             depth_min,depth_max=float(depth_full.min()),float(depth_full.max())
             depth_region = np.array([row[c0:c1] for row in self.terrain.depth[r0:r1]], dtype=np.float32)
             region = self._depth_ramp_colours(depth_region,depth_min,depth_max).astype(np.float32)
+            
 
         
 

@@ -1,9 +1,9 @@
 """
-Coordinates brush interaction with the terrain and renderer. This is MainWindow's only entry point for painting.
+Coordinates brush interactif with the terrain and renderer. This is MainWindow's only entry point for painting.
 """
 
 from typing import Optional, Tuple, List
-from .Brush import Brush,  PAINT_MODES, DEPTH_EDIT_MODES
+from .Brush import Brush,  PAINT_MODES, DEPTH_EDIT_MODES,EFFECT_MODES
 from ..rendering.Renderer import Renderer
 from .RayCast import RayCast, RaycastHit
 from ..core.Terrain import Terrain
@@ -51,6 +51,9 @@ class BrushManager:
         batch_row_min = batch_row_max = batch_col_min = batch_col_max = None
         for row, col in cells:
             step_hit = RaycastHit(world_position=hit.world_position, cell_row=row, cell_col=col)
+            result = self.brush.paint(step_hit)
+            if result is None:
+                continue
             row_min, row_max, col_min, col_max = self.brush.paint(step_hit)
 
             if self._current_action is not None:
@@ -138,11 +141,14 @@ class BrushManager:
     def get_paint_mode(self) -> PAINT_MODES:
         return self.brush.paintMode
 
-    def set_depth_mode(self, mode: DEPTH_EDIT_MODES):
+    def set_effect(self, mode: EFFECT_MODES):
+        self.brush.set_effect_type(mode)
+
+    def set_depth_mode(self,mode:DEPTH_EDIT_MODES):
         self.brush.set_depth_mode(mode)
 
     def get_depth_mode(self) -> DEPTH_EDIT_MODES:
-        return self.brush.depthMode
+        return self.brush.depthEditMode
 
     def set_depth_value(self, value: float):
         self.brush.set_depth_value(value)

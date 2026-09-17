@@ -26,7 +26,7 @@ class Brush:
     def __init__(self, terrain: Terrain, size: int = 1) -> None:
         self.terrain = terrain
         self.size = size
-        self.soilTarget: Tuple[float, float, float] = self.terrain.get_soil_comp(0,0)
+        self.soilTarget: Tuple[float, float, float] = self.terrain.get_soil_texture(0,0)
 
         self.paintMode: PAINT_MODES  = "soil"
         self.effectType: EFFECT_MODES = "constant"
@@ -71,6 +71,7 @@ class Brush:
 
     def set_depth_delta(self, delta: float) ->None:
         self.depthDelta =max(0.0,delta)
+
 
     def _get_weights(self, radius: int, center_row: int, center_col: int) -> np.ndarray:
         dr, dc = np.ogrid[-radius:radius+1, -radius:radius+1]
