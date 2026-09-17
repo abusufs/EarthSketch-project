@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QLineEdit,
     QSlider,
+    QDoubleSpinBox,
     QComboBox,
     QFileDialog,
     QMessageBox,
@@ -85,12 +86,33 @@ class MainWindow(QMainWindow):
         paint_group = QGroupBox("Painting")
         paint_layout = QVBoxLayout()
 
-        # Tool selection
-        tool_label = QLabel("Tool")
-        self.toolCombo = QComboBox()
-        self.toolCombo.addItems(["Sand", "Silt", "Clay"])
-        paint_layout.addWidget(tool_label)
-        paint_layout.addWidget(self.toolCombo)
+        mode_label = QLabel("Paint Mode")
+        self.paintModeCombo = QComboBox()
+        self.paintModeCombo.addItems(["Soil", "Depth"])
+        paint_layout.addWidget(mode_label)
+        paint_layout.addWidget(self.paintModeCombo)
+
+        depth_mode_label = QLabel("Depth Edit")
+        self.depthModeCombo = QComboBox()
+        self.depthModeCombo.addItems(["Add", "Subtract", "Set"])
+        paint_layout.addWidget(depth_mode_label)
+        paint_layout.addWidget(self.depthModeCombo)
+
+        #Painting Soil Composition
+        composition_label = QLabel("Soil Composition")
+        paint_layout.addWidget(composition_label)
+
+        custom_soil_layout = QHBoxLayout()
+        self.sandSpin = QDoubleSpinBox(); self.sandSpin.setRange(0, 100); self.sandSpin.setValue(50.0)
+        self.siltSpin = QDoubleSpinBox(); self.siltSpin.setRange(0, 100); self.siltSpin.setValue(30.0)
+        self.claySpin = QDoubleSpinBox(); self.claySpin.setRange(0, 100); self.claySpin.setValue(20.0)
+        for label_text, spin in (("Sand%", self.sandSpin), ("Silt%", self.siltSpin), ("Clay%", self.claySpin)):
+            custom_soil_layout.addWidget(QLabel(label_text))
+            custom_soil_layout.addWidget(spin)
+        paint_layout.addLayout(custom_soil_layout)
+
+        self.soilSumLabel = QLabel("Sum: 100.0%")
+        paint_layout.addWidget(self.soilSumLabel)
 
         # Brush size slider
         brush_size_label = QLabel("Brush Size")
@@ -213,11 +235,17 @@ class MainWindow(QMainWindow):
         self.btnReset.clicked.connect(self.reset_terrain)
         self.btnSave.clicked.connect(self.save_terrain)
         self.btnLoad.clicked.connect(self.load_terrain)
-        self.toolCombo.currentTextChanged.connect(self.change_tool)
         self.btnUndo.clicked.connect(self.undo)
         self.btnRedo.clicked.connect(self.redo)
         self.btnGuide.clicked.connect(self.open_user_guide)
         QShortcut(QKeySequence("F1"), self, self.open_user_guide)
+
+        self.sandSpin.valueChanged.connect(self._apply_custom_soil)
+        self.siltSpin.valueChanged.connect(self._apply_custom_soil)
+        self.claySpin.valueChanged.connect(self._apply_custom_soil)
+        self.paintModeCombo.currentTextChanged.connect(self.change_paint_mode)
+        self.depthModeCombo.currentTextChanged.connect(self.change_depth_mode)
+        self.brushDepth.valueChanged.connect(self._on_brush_depth_changed)
 
     # Mouse Events (for Camera controls)
 

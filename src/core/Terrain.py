@@ -144,6 +144,9 @@ class Terrain:
         self._validate_coordinates(row, col)
         return (self.sand[row][col], self.silt[row][col], 
                 self.clay[row][col], self.depth[row][col]) # return all soil props at once
+
+    def get_soil_comp(self,row:int,col:int)->Tuple[float, float, float]:
+        return self.get_all_soil_data(row,col)[:2]
     
     # SETTERS
     

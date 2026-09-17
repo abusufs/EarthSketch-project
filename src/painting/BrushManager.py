@@ -7,6 +7,7 @@ from .Brush import Brush, SOIL_TYPES, PAINT_MODES, DEPTH_MODES
 from ..rendering.Renderer import Renderer
 from .RayCast import RayCast, RaycastHit
 from ..core.Terrain import Terrain
+from .UndoManager import UndoManager
 
 
 
@@ -18,10 +19,11 @@ class BrushManager:
     touched region against that snapshot at stroke-end.
     """
 
-    def __init__(self, terrain: Terrain, renderer: Renderer) -> None:
+    def __init__(self, terrain: Terrain, renderer: Renderer, undo_manager: UndoManager) -> None:
         self.terrain = terrain
         self.renderer = renderer
         self.brush = Brush(terrain = terrain)
+        self.undo_manager = undo_manager
         self._last_cell: Optional[Tuple[int, int]] = None
         self._current_action: Optional[PaintAction] = None
         self._stroke_before: Optional[dict] = None
@@ -35,6 +37,9 @@ class BrushManager:
             'clay': self.terrain.clay.copy(),
             'depth': self.terrain.depth.copy(),
         }
+
+    def set_custom_soil(self,sand:float,silt:float,clay:float)->None:
+        self.brush.set_custom_soil(sand,silt,clay)
 
     def paint(self, hit: RaycastHit) -> None:
         cell = (hit.cell_row, hit.cell_col)
@@ -122,15 +127,9 @@ class BrushManager:
     # Soil brush passthroughs
     def set_size(self, size: int):
         self.brush.set_size(size)
-
-    def set_soil_type(self, soilType):
-        self.brush.set_soil_type(soilType)
-
+    
     def get_size(self) -> int:
         return self.brush.size
-
-    def get_soil_type(self) -> SOIL_TYPES:
-        return self.brush.soilType
 
     # Paint-mode / depth passthroughs
     def set_paint_mode(self, mode: PAINT_MODES):

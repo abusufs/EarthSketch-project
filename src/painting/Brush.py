@@ -11,15 +11,11 @@ from ..core.SoilValidator import SoilValidator
 import numpy as np
 
 
-SOIL_TYPES = Literal["sand", "silt", "clay"]
+
 PAINT_MODES = Literal["soil","depth"]
 EFFECT_MODES = Literal["constant", "gaussian", "intelligent"]
 DEPTH_EDIT_MODES = Literal["set", "add", "subtract"]
-_PRESET_TARGETS = {
-        "sand": (100.0, 0.0, 0.0),
-        "silt": (0.0, 100.0, 0.0),
-        "clay": (0.0, 0.0, 100.0),
-    }
+
 
 
 class Brush:
@@ -27,11 +23,10 @@ class Brush:
     Represents a painting brush that modifies soil composition on a Terrain object.
     """
 
-    def __init__(self, terrain: Terrain, size: int = 1, soilType: SOIL_TYPES = "sand") -> None:
+    def __init__(self, terrain: Terrain, size: int = 1) -> None:
         self.terrain = terrain
         self.size = size
-        self.soilType = soilType
-        self.soilTarget: Tuple[float, float, float] = self._PRESET_TARGETS[soilType]
+        self.soilTarget: Tuple[float, float, float] = self.terrain.get_soil_comp(0,0)
 
         self.paintMode: PAINT_MODES  = "soil"
         self.depthMode: EFFECT_MODES = "constant"
@@ -51,19 +46,9 @@ class Brush:
 
         self.size = size
 
-    def set_soil_type(self, soilType: SOIL_TYPES) -> None:
-        """Set the soil type that the brush paints."""
-
-        if soilType not in ("sand", "silt", "clay"):
-            raise ValueError("Soil type must be either 'sand', 'silt', 'clay'.")
-
-        self.soilType = soilType
-        self.soilTarget = self._PRESET_TARGET[soilType]
-
     def set_custom_soil(self, sand: float, silt: float, clay: float) -> None:
         """Paint with an arbitrary sand/silt/clay blend instead of a pure preset."""
         SoilValidator.validate_soil_percentages(sand, silt, clay)
-        self.soilType = None          
         self.soilTarget = (sand, silt, clay)
         
     def set_depth(self, depth: float) -> None:
