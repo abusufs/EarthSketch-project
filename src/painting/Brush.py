@@ -7,6 +7,7 @@ from typing import Literal, Tuple,Optional, List
 # Imports from our packages
 from ..core.Terrain import Terrain
 from .RayCast import RaycastHit
+from ..core.SoilValidator import SoilValidator
 import numpy as np
 
 
@@ -14,6 +15,12 @@ SOIL_TYPES = Literal["sand", "silt", "clay"]
 PAINT_MODES = Literal["soil","depth"]
 EFFECT_MODES = Literal["constant", "gaussian", "intelligent"]
 DEPTH_EDIT_MODES = Literal["set", "add", "subtract"]
+_PRESET_TARGETS = {
+        "sand": (100.0, 0.0, 0.0),
+        "silt": (0.0, 100.0, 0.0),
+        "clay": (0.0, 0.0, 100.0),
+    }
+
 
 class Brush:
     """
@@ -24,6 +31,7 @@ class Brush:
         self.terrain = terrain
         self.size = size
         self.soilType = soilType
+        self.soilTarget: Tuple[float, float, float] = self._PRESET_TARGETS[soilType]
 
         self.paintMode: PAINT_MODES  = "soil"
         self.depthMode: EFFECT_MODES = "constant"
@@ -50,9 +58,15 @@ class Brush:
             raise ValueError("Soil type must be either 'sand', 'silt', 'clay'.")
 
         self.soilType = soilType
+        self.soilTarget = self._PRESET_TARGET[soilType]
+
+    def set_custom_soil(self, sand: float, silt: float, clay: float) -> None:
+        """Paint with an arbitrary sand/silt/clay blend instead of a pure preset."""
+        SoilValidator.validate_soil_percentages(sand, silt, clay)
+        self.soilType = None          
+        self.soilTarget = (sand, silt, clay)
         
     def set_depth(self, depth: float) -> None:
-
 
         self.depthValue = max(depth,0.0)
 
@@ -148,8 +162,8 @@ class Brush:
 
     
     def _paint_soil(self,row_min,row_max,col_min,col_max,weights)->None:
-        targets = {"sand": (100.0,0.0,0.0),"silt": (0.0,100.0,0.0),"clay": (0.0,0.0,100.0),}
-        sand_t,silt_t,clay_t = targets[self.soilType]
+       
+        sand_t,silt_t,clay_t = self.soilTarget
 
         for array,target in (
             (self.terrain.sand, sand_t),
