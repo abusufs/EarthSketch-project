@@ -7,7 +7,7 @@ from .Brush import Brush,  PAINT_MODES, DEPTH_EDIT_MODES
 from ..rendering.Renderer import Renderer
 from .RayCast import RayCast, RaycastHit
 from ..core.Terrain import Terrain
-from .UndoManager import UndoManager
+from .UndoManager import PaintAction, UndoManager
 
 
 

@@ -160,17 +160,6 @@ class MainWindow(QMainWindow):
         terrain_group.setLayout(terrain_layout)
         sidebar.addWidget(terrain_group)
 
-        #  Terrain Name 
-        name_group = QGroupBox("Terrain Name")
-        name_layout = QVBoxLayout()
-
-        self.nameInput = QLineEdit()
-        self.nameInput.setPlaceholderText("Enter terrain name...")
-        name_layout.addWidget(self.nameInput)
-
-        name_group.setLayout(name_layout)
-        sidebar.addWidget(name_group)
-
         # Undo/Redo group
         history_group = QGroupBox("History")
         history_layout = QHBoxLayout()
@@ -263,17 +252,19 @@ class MainWindow(QMainWindow):
     def eventFilter(self, obj, event):
         """Handle mouse events on the plotter."""
         if obj == self.renderer.interactor:
+            event_type = event.type()
             # Use QEvent.Type constants (or the int constants)
-            if event.type() == QEvent.Type.MouseButtonPress:
+            if event_type == QEvent.Type.MouseButtonPress:
                 self.mouse_press_event(event)
-                return True
-            elif event.type() == QEvent.Type.MouseMove:
-                self.mouse_move_event(event)
-                return True
-            elif event.type() == QEvent.Type.MouseButtonRelease:
+                return True if event.button() == Qt.LeftButton else False
+            elif event_type == QEvent.Type.MouseMove:
+                if self.is_stroking:
+                    self.mouse_move_event(event)
+                    return True
+            elif event_type == QEvent.Type.MouseButtonRelease:
                 self.mouse_release_event(event)
-                return True
-            elif event.type() == QEvent.Type.Wheel:
+                return True if event.button() == Qt.LeftButton else False
+            elif event_type == QEvent.Type.Wheel:
                 self.wheel_event(event)
                 return True
         return super().eventFilter(obj, event)
@@ -462,7 +453,10 @@ class MainWindow(QMainWindow):
         self.soilSumLabel.setStyleSheet("")
 
         if self.brush_manager is not None:
-            self.brush_manager.set_custom_soil(sand, silt, clay)
+            norm_sand = sand / total
+            norm_silt = silt / total
+            norm_clay = clay / total
+            self.brush_manager.set_custom_soil(norm_sand * 100, norm_silt * 100, norm_clay * 100)
 
     def change_paint_mode(self, mode: str):
         self.statusBar().showMessage(f"Paint mode: {mode}")
@@ -473,6 +467,8 @@ class MainWindow(QMainWindow):
         self.brushDepth.setEnabled(not is_soil)
         if self.brush_manager is not None:
             self.brush_manager.set_paint_mode(mode.lower())
+        if self.renderer is not None:
+            self.renderer.set_colour_mode(mode.lower()) 
 
     def change_depth_mode(self, mode: str):
         if self.brush_manager is not None:

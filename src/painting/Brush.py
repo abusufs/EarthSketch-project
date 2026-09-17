@@ -51,7 +51,7 @@ class Brush:
         SoilValidator.validate_soil_percentages(sand, silt, clay)
         self.soilTarget = (sand, silt, clay)
         
-    def set_depth(self, depth: float) -> None:
+    def set_depth_value(self, depth: float) -> None:
 
         self.depthValue = max(depth,0.0)
 
