@@ -3,7 +3,7 @@ Coordinates brush interaction with the terrain and renderer. This is MainWindow'
 """
 
 from typing import Optional, Tuple, List
-from .Brush import Brush, SOIL_TYPES, PAINT_MODES, DEPTH_MODES
+from .Brush import Brush,  PAINT_MODES, DEPTH_EDIT_MODES
 from ..rendering.Renderer import Renderer
 from .RayCast import RayCast, RaycastHit
 from ..core.Terrain import Terrain
@@ -138,10 +138,10 @@ class BrushManager:
     def get_paint_mode(self) -> PAINT_MODES:
         return self.brush.paintMode
 
-    def set_depth_mode(self, mode: DEPTH_MODES):
+    def set_depth_mode(self, mode: DEPTH_EDIT_MODES):
         self.brush.set_depth_mode(mode)
 
-    def get_depth_mode(self) -> DEPTH_MODES:
+    def get_depth_mode(self) -> DEPTH_EDIT_MODES:
         return self.brush.depthMode
 
     def set_depth_value(self, value: float):

@@ -4,10 +4,11 @@
 
 import pyvista as pv # 3D rendering interface
 import numpy as np # fast arr computation
-from typing import Optional # allows for easy visual representstion
+from typing import Optional,Literal # allows for easy visual representstion
 from ..core.Terrain import Terrain # Terrain obj
 from pyvistaqt import QtInteractor #Qt widget for plotting
 
+COLOUR_MODES =Literal["soil","depth"]
 
 class Renderer:
     """ Managing the PyVista mesh and its visual appearance. """
@@ -21,6 +22,7 @@ class Renderer:
         self.base_actor: Optional[pv.Actor] = None 
         self.nails_mesh: Optional[pv.PolyData] = None
         self.nails_actor: Optional[pv.Actor] = None
+        self.colour_mode :COLOUR_MODES = "soil"
 
     @property
     def interactor(self):
@@ -152,17 +154,39 @@ class Renderer:
         # No .tube() — thick GPU lines are far cheaper than real tube geometry.
         self.nails_mesh = cloud.glyph(orient=False, scale="depth", factor=1.0, geom=nail_template)
 
+    def set_colour_mode(self,colourmode:COLOUR_MODES)->None:
+        if colourmode not in COLOUR_MODES:
+            raise ValueError("Incorrect colour mode")
+        if colourmode==self.colour_mode:
+            return
+        self.colour_mode=colourmode
+        self.update_colours()
+
+    def _depth_ramp_colours(self, depth_slice: np.ndarray, d_min: float, d_max: float) -> np.ndarray:
+        """Map depth values to a single-hue contrast ramp: dark teal (shallow) -> bright cyan (deep)."""
+        span = d_max - d_min
+        t = (depth_slice - d_min) / span if span > 1e-9 else np.zeros_like(depth_slice)
+        base = np.array([0.05, 0.35, 0.45], dtype=np.float32)   # dark teal, shallow
+        peak = np.array([0.35, 0.95, 1.00], dtype=np.float32)   # bright cyan, deep
+        return base[None, None, :] * (1 - t[..., None]) + peak[None, None, :] * t[..., None]
+    
     def _compute_face_colours(self) -> np.ndarray:
         if self.terrain is None:
             return np.empty((0, 3), dtype=np.float32)
 
-        sand = np.array(self.terrain.sand, dtype=np.float32)
-        silt = np.array(self.terrain.silt, dtype=np.float32)
-        clay = np.array(self.terrain.clay, dtype=np.float32)
+        if self.colour_mode == "soil":
+            sand = np.array(self.terrain.sand, dtype=np.float32)
+            silt = np.array(self.terrain.silt, dtype=np.float32)
+            clay = np.array(self.terrain.clay, dtype=np.float32)
 
-        # use top-left corner of each cell, vectorized over the whole grid
-        colours = np.stack([sand[:-1, :-1], silt[:-1, :-1], clay[:-1, :-1]], axis=-1) / 100.0
-        return colours.reshape(-1, 3).astype(np.float32)
+            # use top-left corner of each cell, vectorized over the whole grid
+            colours = np.stack([sand[:-1, :-1], silt[:-1, :-1], clay[:-1, :-1]], axis=-1) / 100.0
+            return colours.reshape(-1, 3).astype(np.float32)
+        else:
+            depth = np.array(self.terrain.depth, dtype=np.float32)
+            d_min, d_max = float(depth.min()), float(depth.max())
+            colours = self._depth_ramp_colours(depth[:-1, :-1], d_min, d_max)
+            return colours.reshape(-1, 3).astype(np.float32)
 
     def _update_colours(self) -> None:
         if self.mesh is None or self.terrain is None:
@@ -194,14 +218,22 @@ class Renderer:
         if r0 >= r1 or c0 >= c1:
             return
 
-        # Slice the Python lists first (cheap), THEN convert only that slice to numpy
-        sand = np.array([row[c0:c1] for row in self.terrain.sand[r0:r1]], dtype=np.float32)
-        silt = np.array([row[c0:c1] for row in self.terrain.silt[r0:r1]], dtype=np.float32)
-        clay = np.array([row[c0:c1] for row in self.terrain.clay[r0:r1]], dtype=np.float32)
+        if self.colour_mode=="soil":
+            # Slice the Python lists first (cheap), THEN convert only that slice to numpy
+            sand = np.array([row[c0:c1] for row in self.terrain.sand[r0:r1]], dtype=np.float32)
+            silt = np.array([row[c0:c1] for row in self.terrain.silt[r0:r1]], dtype=np.float32)
+            clay = np.array([row[c0:c1] for row in self.terrain.clay[r0:r1]], dtype=np.float32)
+            region = (np.stack([sand, silt, clay], axis=-1) / 100.0).astype(np.float32)
+        else:
+            depth_full =np.asarray(self.terrain.depth,ntype=np.float32)
+            depth_min,depth_max=float(depth_full.min()),float(depth_full.max())
+            depth_region = np.array([row[c0:c1] for row in self.terrain.depth[r0:r1]], dtype=np.float32)
+            region = self._depth_ramp_colours(depth_region,depth_min,depth_max).astype(np.float32)
+
+        region = stacked.reshape(-1, 3)
 
         row_width = c1 - c0
-        stacked = np.stack([sand, silt, clay], axis=-1) / 100.0
-        region = stacked.reshape(-1, 3).astype(np.float32)
+        
         
         rgb = self.mesh.cell_data['RGB']
         cells_per_row = width - 1

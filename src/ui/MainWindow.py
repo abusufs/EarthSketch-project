@@ -138,10 +138,7 @@ class MainWindow(QMainWindow):
         
 
         self.brushDepthValue = QLabel("1")
-        self.brushDepth.valueChanged.connect(
-            lambda value: self.brushDepthValue.setText(str(value))
-        )
-
+        
         paint_layout.addWidget(depth_label)
         paint_layout.addWidget(self.brushDepth)
         paint_layout.addWidget(self.brushDepthValue)
@@ -454,13 +451,37 @@ class MainWindow(QMainWindow):
         if hit is not None:
             self.brush_manager.paint(hit)
 
+    def _apply_custom_soil(self):
+        sand, silt, clay = self.sandSpin.value(), self.siltSpin.value(), self.claySpin.value()
+        total = sand + silt + clay
+        self.soilSumLabel.setText(f"Sum: {total:.1f}%")
 
-    def change_tool(self, tool):
-        """Handle tool change from combo box."""
-        #print(f"[DEBUG] change_tool called with: {tool!r} -> lower: {tool.lower()!r}")
-        self.statusBar().showMessage(f"Selected tool: {tool}")
-        if self.brush_manager is not None: #ensures brushmanager isnt empty
-            self.brush_manager.set_soil_type(tool.lower()) #changes to what soil is chosen
+        if abs(total - 100.0) > 0.01:
+            self.soilSumLabel.setStyleSheet("color: red;")
+            return
+        self.soilSumLabel.setStyleSheet("")
+
+        if self.brush_manager is not None:
+            self.brush_manager.set_custom_soil(sand, silt, clay)
+
+    def change_paint_mode(self, mode: str):
+        self.statusBar().showMessage(f"Paint mode: {mode}")
+        is_soil = mode.lower() == "soil"
+        for spin in (self.sandSpin, self.siltSpin, self.claySpin):
+            spin.setEnabled(is_soil)
+        self.depthModeCombo.setEnabled(not is_soil)
+        self.brushDepth.setEnabled(not is_soil)
+        if self.brush_manager is not None:
+            self.brush_manager.set_paint_mode(mode.lower())
+
+    def change_depth_mode(self, mode: str):
+        if self.brush_manager is not None:
+            self.brush_manager.set_depth_mode(mode.lower())
+
+    def _on_brush_depth_changed(self, value: int):
+        self.brushDepthValue.setText(str(value))
+        if self.brush_manager is not None:
+            self.brush_manager.set_depth_value(float(value))
 
     # Internal Setup Methods
 
@@ -499,8 +520,12 @@ class MainWindow(QMainWindow):
             renderer=self.renderer,
             undo_manager=self.undo_manager
         )
+
         self.brush_manager.set_size(self.brushSize.value())
-        self.brush_manager.set_soil_type(self.toolCombo.currentText().lower())
+        self._apply_custom_soil()
+        self.change_paint_mode(self.paintModeCombo.currentText())
+        self.brush_manager.set_depth_mode(self.depthModeCombo.currentText().lower())
+        self.brush_manager.set_depth_value(float(self.brushDepth.value()))
         
         # Update status
         self.statusBar().showMessage(   
@@ -531,13 +556,10 @@ class MainWindow(QMainWindow):
                 self.statusBar().showMessage("Camera reset")
 
         elif event.key() == Qt.Key_1:
-            self.toolCombo.setCurrentIndex(0)
+            self.paintModeCombo.setCurrentText("Soil")
         elif event.key() == Qt.Key_2:
-            self.toolCombo.setCurrentIndex(1)
-        elif event.key() == Qt.Key_3:
-            self.toolCombo.setCurrentIndex(2)
-        
-        # Decrease brush size
+            self.paintModeCombo.setCurrentText("Depth")
+                # Decrease brush size
         elif event.key() == Qt.Key_BracketLeft:
             new_size = max(1, self.brushSize.value() - 5)
             self.brushSize.setValue(new_size)
