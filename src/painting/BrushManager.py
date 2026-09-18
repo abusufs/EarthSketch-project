@@ -51,7 +51,6 @@ class BrushManager:
         batch_row_min = batch_row_max = batch_col_min = batch_col_max = None
         for row, col in cells:
             step_hit = RaycastHit(world_position=hit.world_position, cell_row=row, cell_col=col)
-<<<<<<< HEAD
             result = self.brush.paint(step_hit)
             if result is None:
                 continue
@@ -60,7 +59,6 @@ class BrushManager:
             row_min, row_max, col_min, col_max = self.brush.paint(step_hit)
             if row_min is None:
                 continue
->>>>>>> 94c8327d3759088c4286faf416e45cdf856cb880
 
             if self._current_action is not None:
                 self._current_action.expand_bounds(row_min, row_max, col_min, col_max)
