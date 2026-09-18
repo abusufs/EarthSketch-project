@@ -16,15 +16,10 @@ from PySide6.QtWidgets import (
     QGroupBox,
     QSlider,
     QComboBox,
-    QCheckBox,
     QFileDialog,
     QMessageBox,
-    QDockWidget,
-    QTabWidget,
     QScrollArea,
     QFrame,
-    QSizePolicy,
-    QToolBar,
 )
 from PySide6.QtCore import Qt, QEvent, QSize
 from PySide6.QtGui import QMouseEvent, QAction, QShortcut, QKeySequence
@@ -46,7 +41,6 @@ from ..painting.BrushManager import BrushManager
 
 DEPTH_VALUE_SCALE = 0.02   # "Set": slider 1..100 -> target depth 0.02..2.0 m
 DEPTH_DELTA_SCALE = 0.002  # "Add"/"Subtract": slider 1..100 -> per-application delta 0.002..0.2 m
-
 
 class MainWindow(QMainWindow):
 
@@ -345,7 +339,6 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------
     # Connections
-    # ------------------------------------------------------------------
 
     def setup_connections(self):
         self.actGenerate.triggered.connect(self.generate_terrain)
@@ -476,8 +469,7 @@ class MainWindow(QMainWindow):
         
 
         try:
-            import math
-
+            # Create a falt 100x100 grid
             width = 100
             height = 100
             spacing = 1.0
@@ -495,12 +487,9 @@ class MainWindow(QMainWindow):
 
             self.terrain = Terrain(width, height, spacing, latitude, elevations)
             self._setup_visuals()
-<<<<<<< HEAD
             self._last_hit_cell=None
 
 =======
->>>>>>> f5b302094eac928184ab0123bc68615ad485dcf3
-            self.statusBar().showMessage(f"Terrain generated: {width}x{height}")
 
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to generate terrain: {e}")
@@ -508,13 +497,10 @@ class MainWindow(QMainWindow):
 
     def reset_terrain(self):
         """Reset the terrain (remove from view)."""
-<<<<<<< HEAD
         
         # Remove the actor from the plotter
         self._last_hit_cell=None
 =======
->>>>>>> f5b302094eac928184ab0123bc68615ad485dcf3
-        self.renderer.clear_terrain()
         self.terrain = None
         self.raycast = None
         self.brush_manager = None
@@ -816,7 +802,6 @@ class MainWindow(QMainWindow):
         else:
             super().keyPressEvent(event)
 
-<<<<<<< HEAD
     def update_stats_panel(self):
         self.statsPanel.update_stats(self.terrain)
         self._position_stats_panel()
@@ -829,8 +814,6 @@ class MainWindow(QMainWindow):
         self._position_stats_panel()
         
 =======
->>>>>>> f5b302094eac928184ab0123bc68615ad485dcf3
-    def undo(self):
         if self.undo_manager is None:
             return
         if self.undo_manager.undo():
@@ -853,8 +836,6 @@ class MainWindow(QMainWindow):
         self._update_stats()
 
 
-def main():
-    app = QApplication([])
     app.setStyle("Fusion")
     app.setStyleSheet(theme.STYLESHEET)
     window = MainWindow()
