@@ -15,11 +15,19 @@ from PySide6.QtWidgets import (
     QFormLayout,
     QGroupBox,
     QSlider,
+    QDoubleSpinBox,
     QComboBox,
+    QCheckBox,
     QFileDialog,
+    QCheckBox,
     QMessageBox,
+    QDockWidget,
+    QTabWidget,
     QScrollArea,
+    QToolBar,
     QFrame,
+    QSizePolicy,
+    QToolBar,
 )
 from PySide6.QtCore import Qt, QEvent, QSize
 from PySide6.QtGui import QMouseEvent, QAction, QShortcut, QKeySequence
@@ -29,6 +37,7 @@ from .widgets import CollapsibleBox, SoilSwatch, SoilTriangle
 from ..painting.UndoManager import UndoManager
 from .UserGuide import UserGuideDialog
 from .StatisticsPanel import StatisticsPanel
+
 
 # Import our project classes
 from ..core.Terrain import Terrain
@@ -41,6 +50,7 @@ from ..painting.BrushManager import BrushManager
 
 DEPTH_VALUE_SCALE = 0.02   # "Set": slider 1..100 -> target depth 0.02..2.0 m
 DEPTH_DELTA_SCALE = 0.002  # "Add"/"Subtract": slider 1..100 -> per-application delta 0.002..0.2 m
+
 
 class MainWindow(QMainWindow):
 
@@ -72,7 +82,9 @@ class MainWindow(QMainWindow):
         self.setup_connections()
         self.setup_mouse_events()
 
+    # ------------------------------------------------------------------
     # UI Setup
+    # ------------------------------------------------------------------
 
     def setup_ui(self):
         # The 3D viewport is the only central-widget content now; every
@@ -101,10 +113,8 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.actSave)
         toolbar.addSeparator()
 
-<<<<<<< HEAD
         #stats panel
         self.statsPanel = StatisticsPanel(central_widget)
-=======
         self.actUndo = QAction("↺ Undo", self)
         self.actRedo = QAction("↻ Redo", self)
         toolbar.addAction(self.actUndo)
@@ -119,7 +129,6 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.actGuide)
 
     # -- Left dock: Tool Shelf (Paint / Terrain tabs) --------------------
->>>>>>> f5b302094eac928184ab0123bc68615ad485dcf3
 
     def _build_tool_shelf(self):
         dock = QDockWidget("Tool Shelf", self)
@@ -339,6 +348,7 @@ class MainWindow(QMainWindow):
 
     # ------------------------------------------------------------------
     # Connections
+    # ------------------------------------------------------------------
 
     def setup_connections(self):
         self.actGenerate.triggered.connect(self.generate_terrain)
@@ -350,6 +360,11 @@ class MainWindow(QMainWindow):
         self.actGuide.triggered.connect(self.open_user_guide)
 
         self.btnReset.clicked.connect(self.reset_terrain)
+        self.btnSave.clicked.connect(self.save_terrain)
+        self.btnLoad.clicked.connect(self.load_terrain)
+        self.btnUndo.clicked.connect(self.undo)
+        self.btnRedo.clicked.connect(self.redo)
+        self.btnGuide.clicked.connect(self.open_user_guide)
         QShortcut(QKeySequence("F1"), self, self.open_user_guide)
 
         self.soilTriangle.compositionChanged.connect(self._on_soil_composition_changed)
@@ -391,6 +406,7 @@ class MainWindow(QMainWindow):
         """Handle mouse events on the plotter."""
         if obj == self.renderer.interactor:
             event_type = event.type()
+            # Use QEvent.Type constants (or the int constants)
             if event_type == QEvent.Type.MouseButtonPress:
                 self.mouse_press_event(event)
                 return True
@@ -469,7 +485,8 @@ class MainWindow(QMainWindow):
         
 
         try:
-            # Create a falt 100x100 grid
+            import math
+
             width = 100
             height = 100
             spacing = 1.0
@@ -489,7 +506,7 @@ class MainWindow(QMainWindow):
             self._setup_visuals()
             self._last_hit_cell=None
 
-=======
+            self.statusBar().showMessage(f"Terrain generated: {width}x{height}")
 
         except Exception as e:
             QMessageBox.critical(self, "Error", f"Failed to generate terrain: {e}")
@@ -500,7 +517,7 @@ class MainWindow(QMainWindow):
         
         # Remove the actor from the plotter
         self._last_hit_cell=None
-=======
+        self.renderer.clear_terrain()
         self.terrain = None
         self.raycast = None
         self.brush_manager = None
@@ -521,11 +538,8 @@ class MainWindow(QMainWindow):
         try:
             self.terrain = TerrainLoader.load(file_path)
             self._setup_visuals()
-<<<<<<< HEAD
             self._last_hit_cell=None
 
-=======
->>>>>>> f5b302094eac928184ab0123bc68615ad485dcf3
             self.statusBar().showMessage(f"Loaded: {os.path.basename(file_path)}")
 
         except TerrainLoadError as e:
@@ -637,62 +651,6 @@ class MainWindow(QMainWindow):
         else:
             self.brush_manager.set_depth_delta(value * DEPTH_DELTA_SCALE)
 
-<<<<<<< HEAD
-    # Internal Setup Methods
-
-    def _setup_visuals(self):
-        """
-        Set up the renderer and camera for the current terrain.
-        This is called after loading or generating a terrain.
-        """
-        if self.terrain is None:
-            return
-
-        # Set the terrain in the renderer
-        self.renderer.set_terrain(self.terrain)
-
-        # Create the camera if it doesn't exist
-        if self.camera is None:
-            self.camera = Camera(self.renderer.plot)
-
-        # Focus the camera on the terrain
-        self.camera.focus_on_terrain(self.terrain)
-
-        self.raycast = RayCast(
-            plotter =self.renderer.plot, 
-            #terrain_mesh =self.renderer.mesh,
-            cell_spacing = self.terrain.spacing,
-            terrain=self.terrain
-        )
-
-        self.undo_manager = UndoManager(
-            terrain=self.terrain,
-            renderer=self.renderer
-        )
-
-        self.brush_manager = BrushManager(
-            terrain = self.terrain,
-            renderer=self.renderer,
-            undo_manager=self.undo_manager
-        )
-
-        self.brush_manager.set_size(self.brushSize.value())
-        self._apply_custom_soil()
-        self.change_paint_mode(self.paintModeCombo.currentText())
-        self.change_effect(self.effectCombo.currentText())
-        self.brush_manager.set_depth_mode(self.depthModeCombo.currentText().lower())
-        self._on_brush_depth_changed(self.brushDepth.value())
-        
-        
-        # Update status
-        self.statusBar().showMessage(   
-            f"Terrain: {self.terrain.width}x{self.terrain.height}, "
-            f"modified: {self.terrain.is_soil_modified}"
-        )
-    
-
-=======
->>>>>>> f5b302094eac928184ab0123bc68615ad485dcf3
     def _on_brush_size_changed(self, value: int):
         self.brushSizeValue.setText(str(value))
         if self.brush_manager is not None:
@@ -813,7 +771,7 @@ class MainWindow(QMainWindow):
         super().resizeEvent(event)
         self._position_stats_panel()
         
-=======
+    def undo(self):
         if self.undo_manager is None:
             return
         if self.undo_manager.undo():
@@ -831,11 +789,14 @@ class MainWindow(QMainWindow):
             if self.raycast is not None:
                 self.raycast.update_elevation_cache()
             self.statusBar().showMessage("Redo")
+            self.update_stats_panel()
         else:
             self.statusBar().showMessage("Nothing to redo.")
         self._update_stats()
 
 
+def main():
+    app = QApplication([])
     app.setStyle("Fusion")
     app.setStyleSheet(theme.STYLESHEET)
     window = MainWindow()
