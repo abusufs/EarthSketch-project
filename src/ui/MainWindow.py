@@ -3,6 +3,7 @@ MainWindow.py - Main application window integrating all EarthSketch components.
 """
 
 import os
+from typing import Optional,Tuple
 from PySide6.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -27,6 +28,7 @@ from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QMouseEvent, QWheelEvent, QShortcut, QKeySequence
 from ..painting.UndoManager import UndoManager
 from .UserGuide import UserGuideDialog
+from .StatisticsPanel import StatisticsPanel
 
 
 # Import our project classes
@@ -49,6 +51,7 @@ class MainWindow(QMainWindow):
         self.setWindowTitle("Earth Sketch 3D")
         self.resize(1600, 1024)
         self.is_stroking = False
+        self._last_hit_cell: Optional[Tuple[int, int]] = None
 
         # --- Initialise components to None ---
         self.terrain: Terrain = None
@@ -92,33 +95,7 @@ class MainWindow(QMainWindow):
         sidebar.addWidget(subtitle)
 
         #stats panel
-        self.statsPanel = QFrame(central_widget)
-        self.statsPanel.setStyleSheet("""
-            QFrame { background-color: rgba(20, 20, 20, 170); border-radius: 8px; }
-            QLabel { color: white; font-size: 12px; }
-        """)
-        self.statsPanel.setFixedWidth(220)
-        stats_layout = QVBoxLayout()
-        stats_layout.setContentsMargins(10, 8, 10, 8)
-        stats_layout.setSpacing(2)
-
-        stats_title = QLabel("Terrain Stats")
-        stats_title.setStyleSheet("font-size: 14px; font-weight: bold;")
-        stats_layout.addWidget(stats_title)
-
-        self.statsDimsLabel = QLabel("")
-        self.statsElevLabel = QLabel("")
-        self.statsSoilLabel = QLabel("")
-        self.statsDepthLabel = QLabel("")
-        self.statsModifiedLabel = QLabel("")
-        for lbl in (self.statsDimsLabel, self.statsElevLabel, self.statsSoilLabel,
-                    self.statsDepthLabel, self.statsModifiedLabel):
-            lbl.setWordWrap(True)
-            stats_layout.addWidget(lbl)
-
-        self.statsPanel.setLayout(stats_layout)
-        self.statsPanel.adjustSize()
-        self.statsPanel.hide()
+        self.statsPanel = StatisticsPanel(central_widget)
 
         # Painting controls
         # This group contains both branches of the merged UI:
@@ -450,6 +427,7 @@ class MainWindow(QMainWindow):
                 self.is_stroking = True
                 self.brush_manager.begin_stroke()
                 self._paint_at(event)
+                self.update_stats_panel()
 
         elif event.button() == Qt.RightButton:
             self.is_orbiting = True
@@ -492,6 +470,7 @@ class MainWindow(QMainWindow):
         This creates a 50x50 grid with a simple hill.
         """
         self.statusBar().showMessage("Generating terrain...")
+        
 
         try:
             # Create a falt 100x100 grid
@@ -519,6 +498,7 @@ class MainWindow(QMainWindow):
 
             # Set up renderer and camera
             self._setup_visuals()
+            self._last_hit_cell=None
 
             self.statusBar().showMessage(f"Terrain generated: {width}x{height}")
 
@@ -530,6 +510,7 @@ class MainWindow(QMainWindow):
         """Reset the terrain (remove from view)."""
         
         # Remove the actor from the plotter
+        self._last_hit_cell=None
         self.renderer.clear_terrain()
         self.terrain = None
         self.raycast = None           
@@ -559,6 +540,7 @@ class MainWindow(QMainWindow):
 
             # Set up renderer and camera
             self._setup_visuals()
+            self._last_hit_cell=None
 
             self.statusBar().showMessage(f"Loaded: {os.path.basename(file_path)}")
 
@@ -695,7 +677,7 @@ class MainWindow(QMainWindow):
         self.change_effect(self.effectCombo.currentText())
         self.brush_manager.set_depth_mode(self.depthModeCombo.currentText().lower())
         self._on_brush_depth_changed(self.brushDepth.value())
-        self.brush_manager.set_depth_value(float(self.brushDepth.value()))
+        
         
         # Update status
         self.statusBar().showMessage(   
@@ -744,44 +726,11 @@ class MainWindow(QMainWindow):
             super().keyPressEvent(event)
 
     def update_stats_panel(self):
-        if self.terrain is None:
-            self.statsPanel.hide()
-            return
-
-        t = self.terrain
-        elev = t.get_elevation_stats()
-        soil = t.get_soil_stats()
-
-        self.statsDimsLabel.setText(
-            f"Size: {t.width} x {t.height}  |  Spacing: {t.spacing:.2f} m\n"
-            f"Latitude: {t.latitude:.2f}°"
-        )
-        self.statsElevLabel.setText(
-            f"Elevation: {elev['min']:.1f} – {elev['max']:.1f} m "
-            f"(mean {elev['mean']:.1f} m)"
-        )
-        self.statsSoilLabel.setText(
-            f"Soil mix (mean): sand {soil['sand']['mean']:.1f}%, "
-            f"silt {soil['silt']['mean']:.1f}%, clay {soil['clay']['mean']:.1f}%"
-        )
-        self.statsDepthLabel.setText(
-            f"Soil depth: {soil['depth']['min']:.2f} – {soil['depth']['max']:.2f} m "
-            f"(mean {soil['depth']['mean']:.2f} m)"
-        )
-        self.statsModifiedLabel.setText(
-            f"Modified: {'Yes' if t.is_soil_modified else 'No'}"
-        )
-
-        self.statsPanel.adjustSize()
-        self.statsPanel.show()
+        self.statsPanel.update_stats(self.terrain)
         self._position_stats_panel()
 
     def _position_stats_panel(self):
-        margin = 12
-        self.statsPanel.move(
-            self.centralWidget().width() - self.statsPanel.width() - margin,
-            margin
-        )
+        self.statsPanel.reposition(self.centralWidget().width())
 
     def resizeEvent(self, event):
         super().resizeEvent(event)

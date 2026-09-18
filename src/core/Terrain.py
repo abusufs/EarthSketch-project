@@ -280,16 +280,16 @@ class Terrain:
         
     def get_elevation_stats(self) -> dict: # return statistics about elevation data
         
-        flat = [val for row in self.elevations for val in row]
+        flat = np.asarray(self.elevations, dtype=np.float64)
         # flatten 2D list to 1D list
         # for each row in elevations, then each val in row
         
         return {
-            'min': min(flat),
+            'min': flat.min(),
             # lowest elevation
-            'max': max(flat),
+            'max': flat.max(),
             # highest elevation
-            'mean': sum(flat) / len(flat),
+            'mean': flat.sum() / len(flat),
             # average elevation
             'count': len(flat)
             # total number of points (width * height)
@@ -297,33 +297,16 @@ class Terrain:
     
     def get_soil_stats(self) -> dict: # return statistics about soil data
         # flatten all grids
-        sand_flat = [val for row in self.sand for val in row]
-        silt_flat = [val for row in self.silt for val in row]
-        clay_flat = [val for row in self.clay for val in row]
-        depth_flat = [val for row in self.depth for val in row]
-        
+        def _stats(arr):
+            a = np.asarray(arr, dtype=np.float64)
+            return {'min': float(a.min()), 'max': float(a.max()), 'mean': float(a.mean())}
+
         return {
-            'sand': {
-                'min': min(sand_flat), 
-                'max': max(sand_flat), 
-                'mean': sum(sand_flat) / len(sand_flat)
-            },
-            'silt': {
-                'min': min(silt_flat), 
-                'max': max(silt_flat), 
-                'mean': sum(silt_flat) / len(silt_flat)
-            },
-            'clay': {
-                'min': min(clay_flat), 
-                'max': max(clay_flat), 
-                'mean': sum(clay_flat) / len(clay_flat)
-            },
-            'depth': {
-                'min': min(depth_flat), 
-                'max': max(depth_flat), 
-                'mean': sum(depth_flat) / len(depth_flat)
-            }
-        }  # returns nested dictionary with stats for each property
+            'sand': _stats(self.sand),
+            'silt': _stats(self.silt),
+            'clay': _stats(self.clay),
+            'depth': _stats(self.depth),
+        } # returns nested dictionary with stats for each property
     
     # OUTPUT
     # human read summary of terrain
