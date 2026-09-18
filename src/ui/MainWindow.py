@@ -11,13 +11,16 @@ from PySide6.QtWidgets import (
     QLabel,
     QVBoxLayout,
     QHBoxLayout,
+    QFormLayout,
     QGroupBox,
     QLineEdit,
     QSlider,
     QDoubleSpinBox,
     QComboBox,
     QFileDialog,
+    QCheckBox,
     QMessageBox,
+    QScrollArea,
 )
 from PySide6.QtCore import Qt, QEvent
 from PySide6.QtGui import QMouseEvent, QWheelEvent, QShortcut, QKeySequence
@@ -82,37 +85,57 @@ class MainWindow(QMainWindow):
         subtitle = QLabel("Terrain Editor")
         sidebar.addWidget(subtitle)
 
-        #  Painting Group 
-        paint_group = QGroupBox("Painting")
-        paint_layout = QVBoxLayout()
+        #  Paint Mode Group 
+        # Split out of what used to be one big "Painting" box: that box had
+        # grown to ~10 rows of controls stacked in a single QVBoxLayout, so
+        # whenever the window was short, Qt squeezed it down below what its
+        # own labels needed and the text overlapped into unreadable smudges.
+        # Three smaller, focused group boxes each stay short enough to keep
+        # their natural (readable) size, and the sidebar scroll area below
+        # takes care of anything that still doesn't fit vertically.
+        mode_group = QGroupBox("Paint Mode")
+        mode_layout = QVBoxLayout()
 
         mode_label = QLabel("Paint Mode")
         self.paintModeCombo = QComboBox()
         self.paintModeCombo.addItems(["Soil", "Depth"])
-        paint_layout.addWidget(mode_label)
-        paint_layout.addWidget(self.paintModeCombo)
+        mode_layout.addWidget(mode_label)
+        mode_layout.addWidget(self.paintModeCombo)
 
         depth_mode_label = QLabel("Depth Edit")
         self.depthModeCombo = QComboBox()
         self.depthModeCombo.addItems(["Add", "Subtract", "Set"])
-        paint_layout.addWidget(depth_mode_label)
-        paint_layout.addWidget(self.depthModeCombo)
+        mode_layout.addWidget(depth_mode_label)
+        mode_layout.addWidget(self.depthModeCombo)
 
-        #Painting Soil Composition
-        composition_label = QLabel("Soil Composition")
-        paint_layout.addWidget(composition_label)
+        mode_group.setLayout(mode_layout)
+        sidebar.addWidget(mode_group)
 
-        custom_soil_layout = QHBoxLayout()
+        #  Soil Composition Group 
+        # A QFormLayout gives each field its own row (label left, spinbox
+        # right) instead of cramming three label+spinbox pairs side by side
+        # in one QHBoxLayout, which is what was forcing everything to shrink
+        # below a readable width in the old layout.
+        composition_group = QGroupBox("Soil Composition")
+        composition_layout = QFormLayout()
+        composition_layout.setLabelAlignment(Qt.AlignLeft)
+
         self.sandSpin = QDoubleSpinBox(); self.sandSpin.setRange(0, 100); self.sandSpin.setValue(50.0)
         self.siltSpin = QDoubleSpinBox(); self.siltSpin.setRange(0, 100); self.siltSpin.setValue(30.0)
         self.claySpin = QDoubleSpinBox(); self.claySpin.setRange(0, 100); self.claySpin.setValue(20.0)
-        for label_text, spin in (("Sand%", self.sandSpin), ("Silt%", self.siltSpin), ("Clay%", self.claySpin)):
-            custom_soil_layout.addWidget(QLabel(label_text))
-            custom_soil_layout.addWidget(spin)
-        paint_layout.addLayout(custom_soil_layout)
+        composition_layout.addRow("Sand %", self.sandSpin)
+        composition_layout.addRow("Silt %", self.siltSpin)
+        composition_layout.addRow("Clay %", self.claySpin)
 
         self.soilSumLabel = QLabel("Sum: 100.0%")
-        paint_layout.addWidget(self.soilSumLabel)
+        composition_layout.addRow(self.soilSumLabel)
+
+        composition_group.setLayout(composition_layout)
+        sidebar.addWidget(composition_group)
+
+        #  Brush Group 
+        brush_group = QGroupBox("Brush")
+        brush_layout = QVBoxLayout()
 
         # Brush size slider
         brush_size_label = QLabel("Brush Size")
@@ -123,11 +146,10 @@ class MainWindow(QMainWindow):
 
         self.brushSizeValue = QLabel("25")
         self.brushSize.valueChanged.connect(self._on_brush_size_changed)
-    
 
-        paint_layout.addWidget(brush_size_label)
-        paint_layout.addWidget(self.brushSize)
-        paint_layout.addWidget(self.brushSizeValue)
+        brush_layout.addWidget(brush_size_label)
+        brush_layout.addWidget(self.brushSize)
+        brush_layout.addWidget(self.brushSizeValue)
 
         # Brush depth slider
         depth_label = QLabel("Depth")
@@ -135,17 +157,15 @@ class MainWindow(QMainWindow):
         self.brushDepth.setMinimum(1)
         self.brushDepth.setMaximum(100)
         self.brushDepth.setValue(1)
-        
 
         self.brushDepthValue = QLabel("1")
-        
-        paint_layout.addWidget(depth_label)
-        paint_layout.addWidget(self.brushDepth)
-        paint_layout.addWidget(self.brushDepthValue)
 
-        # Paint Mode Toggle
-        paint_group.setLayout(paint_layout)
-        sidebar.addWidget(paint_group)
+        brush_layout.addWidget(depth_label)
+        brush_layout.addWidget(self.brushDepth)
+        brush_layout.addWidget(self.brushDepthValue)
+
+        brush_group.setLayout(brush_layout)
+        sidebar.addWidget(brush_group)
 
         #  Terrain Controls 
         terrain_group = QGroupBox("Terrain")
@@ -159,6 +179,36 @@ class MainWindow(QMainWindow):
 
         terrain_group.setLayout(terrain_layout)
         sidebar.addWidget(terrain_group)
+        
+        #  Soil Depth View
+        depth_group = QGroupBox("Soil Depth View")
+        depth_layout = QVBoxLayout()
+
+        self.chkDepth = QCheckBox("Show bed of nails")
+        self.chkDepth.setChecked(True)
+        self.chkDepth.setToolTip(
+            "Show soil depth as coloured pins hanging from the surface.\n"
+            "The terrain turns see-through so the pins inside are visible."
+        )
+        depth_layout.addWidget(self.chkDepth)
+
+        exag_label = QLabel("Depth exaggeration")
+        self.depthExag = QSlider(Qt.Horizontal)
+        self.depthExag.setMinimum(5)
+        self.depthExag.setMaximum(60)
+        self.depthExag.setValue(15)
+        self.depthExag.setToolTip(
+            "Soil depth is under a metre on terrain hundreds of metres tall.\n"
+            "This scales the pins so depth differences are visible."
+        )
+        self.depthExagValue = QLabel("15% of terrain height")
+
+        depth_layout.addWidget(exag_label)
+        depth_layout.addWidget(self.depthExag)
+        depth_layout.addWidget(self.depthExagValue)
+
+        depth_group.setLayout(depth_layout)
+        sidebar.addWidget(depth_group)
 
         # Undo/Redo group
         history_group = QGroupBox("History")
@@ -202,14 +252,29 @@ class MainWindow(QMainWindow):
         # Sidebar widget
         sidebar_widget = QWidget()
         sidebar_widget.setLayout(sidebar)
-        sidebar_widget.setFixedWidth(280)
+
+        # Wrap the sidebar in a scroll area instead of giving it a fixed
+        # width/height on its own. Previously, if the panel's natural
+        # (readable) height didn't fit in the window, Qt would squeeze every
+        # row down to fit rather than showing a scrollbar - that's what made
+        # the Painting section unreadable. Now, if content doesn't fit, the
+        # user scrolls the panel instead of the text getting crushed.
+        sidebar_scroll = QScrollArea()
+        sidebar_scroll.setWidget(sidebar_widget)
+        sidebar_scroll.setWidgetResizable(True)
+        sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
+        sidebar_scroll.setFixedWidth(300)
 
         #  PyVista Viewport 
         self.renderer = Renderer(self)
         
         #  Main Layout 
-        main_layout.addWidget(sidebar_widget)
+        main_layout.addWidget(sidebar_scroll)
         main_layout.addWidget(self.renderer.interactor, 1)
+
+        # Keep the window from being resized so short that even the
+        # restructured panel would need to fight for space.
+        self.setMinimumSize(1000, 650)
 
         #  Status Bar 
         self.statusBar().showMessage("Ready - Load or generate a terrain")
@@ -233,6 +298,18 @@ class MainWindow(QMainWindow):
         self.depthModeCombo.currentTextChanged.connect(self.change_depth_mode)
         self.brushDepth.valueChanged.connect(self._on_brush_depth_changed)
 
+        # These two were never wired up: the checkbox and slider existed and
+        # looked interactive, but nothing called toggle_depth_view() or
+        # change_depth_exaggeration() when they changed - clicking "Show bed
+        # of nails" did nothing, and the terrain rendered see-through on
+        # every load/generate regardless of the checkbox because the
+        # renderer's default (show_depth=True) was never being overridden.
+        self.chkDepth.toggled.connect(self.toggle_depth_view)
+        self.depthExag.valueChanged.connect(self.change_depth_exaggeration)
+        # Sync the slider's enabled state to the checkbox's actual state now
+        # that toggling it does something.
+        self.depthExag.setEnabled(self.chkDepth.isChecked())
+
     # Mouse Events (for Camera controls)
 
     def setup_mouse_events(self):
@@ -248,6 +325,21 @@ class MainWindow(QMainWindow):
         self._guide_dialog.show()
         self._guide_dialog.raise_()
         self._guide_dialog.activateWindow()
+    
+    def toggle_depth_view(self, checked: bool):
+        """Switch between the solid soil-type view and the see-through depth view."""
+        self.renderer.set_depth_visible(checked)
+        self.depthExag.setEnabled(checked)
+        self.statusBar().showMessage(
+            "Depth view on - terrain is see-through so the soil-depth pins are visible"
+            if checked else
+            "Depth view off - showing the solid soil-type surface"
+        )
+
+    def change_depth_exaggeration(self, value: int):
+        """Rescale the depth pins. True depths are unchanged - only the drawing is scaled."""
+        self.depthExagValue.setText(f"{value}% of terrain height")
+        self.renderer.set_depth_exaggeration(value / 100.0)
 
     def eventFilter(self, obj, event):
         """Handle mouse events on the plotter."""
