@@ -78,9 +78,7 @@ class MainWindow(QMainWindow):
         self.setup_connections()
         self.setup_mouse_events()
 
-    # ------------------------------------------------------------------
     # UI Setup
-    # ------------------------------------------------------------------
 
     def setup_ui(self):
         # The 3D viewport is the only central-widget content now; every
