@@ -219,5 +219,3 @@ class RayCast:
         self._elev = self._terrain.get_elevation_grid_numpy()
         self._box_min[2] = self._elev.min()
         self._box_max[2] = self._elev.max()
-
-
