@@ -1,9 +1,9 @@
 """
 UserGuide.py
-Interactive in-application user guide. Opened from the "User Guide" button in
-the sidebar, or by pressing F1. Topics are listed on the left; selecting one
-shows its content on the right, so the user can browse rather than read a wall
-of text (recognition rather than recall).
+Interactive in-application user guide. Opened from the Guide toolbar action,
+or by pressing F1. Topics are listed on the left; selecting one shows its
+content on the right, so the user can browse rather than read a wall of text
+(recognition rather than recall).
 """
 
 from PySide6.QtWidgets import (
@@ -26,23 +26,26 @@ GUIDE_TOPICS = [
         <p>EarthSketch 3D lets you load a landscape, inspect its soil, and paint
         soil type and depth directly onto the terrain in 3D.</p>
         <ol>
-          <li>Click <b>Load Terrain</b> and pick an <code>.elv</code> file
-              (samples live in the <code>data/</code> folder).</li>
-          <li>Or click <b>Generate New Terrain</b> to create one procedurally.</li>
-          <li>Drag with the left mouse button to orbit; scroll to zoom.</li>
-          <li>Pick a soil type under <b>Tool</b>, set a <b>Brush Size</b>, then
-              paint on the surface.</li>
-          <li>Click <b>Save Terrain</b> to write elevation <i>and</i> soil data
-              back out to a file.</li>
+          <li>Click <b>New Terrain</b> in the toolbar and pick an
+              <code>.elv</code> file (samples live in the <code>data/</code>
+              folder) via <b>Load</b>, or use <b>New Terrain</b> to generate
+              one procedurally.</li>
+          <li>Drag with the right mouse button to orbit; scroll to zoom.</li>
+          <li>Open the <b>Tool Shelf</b> dock's <b>Paint</b> tab, pick a soil
+              blend from the triangle, set a <b>Brush Size</b>, then paint on
+              the surface.</li>
+          <li>Click <b>Save</b> in the toolbar to write elevation <i>and</i>
+              soil data back out to a file.</li>
         </ol>
         <p>The status bar at the bottom of the window always reports what the
-        application is currently doing.</p>
+        application is currently doing, and the <b>Inspector</b> dock on the
+        right shows live stats for whatever terrain is loaded.</p>
     """),
 
     ("Loading and saving", """
         <h2>Loading and saving</h2>
-        <p><b>Load Terrain</b> accepts two file layouts, and detects which one
-        it is given automatically:</p>
+        <p><b>Load</b> accepts two file layouts, and detects which one it is
+        given automatically:</p>
         <ul>
           <li><b>Elevation only</b> &mdash; a header line
               (<code>width height spacing latitude</code>) followed by the
@@ -50,8 +53,8 @@ GUIDE_TOPICS = [
               automatically from the terrain shape.</li>
           <li><b>Full terrain</b> &mdash; the same header, then
               <code>BAND:</code> sections for elevation, sand, silt, clay and
-              depth. This is what <b>Save Terrain</b> writes, so anything you
-              paint survives a save/reload cycle.</li>
+              depth. This is what <b>Save</b> writes, so anything you paint
+              survives a save/reload cycle.</li>
         </ul>
         <p>Terrains do not have to be square, and their dimensions do not have
         to be powers of two.</p>
@@ -65,21 +68,26 @@ GUIDE_TOPICS = [
         <table cellpadding="4">
           <tr><td><b>Right-click + drag</b></td><td>Orbit around the terrain</td></tr>
           <tr><td><b>Scroll wheel</b></td><td>Zoom in and out</td></tr>
-          <tr><td><b>Middle-click + drag</b></td><td>Pan the view</td></tr>
+          <tr><td><b>Reset View</b> (toolbar, or the <b>R</b> key)</td><td>Return to the default framing</td></tr>
         </table>
-        <p>Orbiting is the quickest way to check the soil-depth nails beneath
-        the terrain block &mdash; look at it from a low angle.</p>
+        <p>Orbiting to a low angle is the quickest way to check the soil-depth
+        pins beneath the terrain when Depth View is on &mdash; see
+        "Soil depth (bed of nails)" below.</p>
     """),
 
     ("Painting soil", """
         <h2>Painting soil</h2>
-        <p>Choose what you are painting under <b>Tool</b>, then click and drag
-        on the terrain surface. The brush affects a circular area around the
+        <p>In the <b>Tool Shelf</b> dock's <b>Paint</b> tab, choose <b>Soil</b>
+        or <b>Depth</b> under <b>Paint mode</b>, then click and drag on the
+        terrain surface. The brush affects a circular area around the
         cursor.</p>
         <ul>
           <li><b>Brush Size</b> sets the radius of that circle, in grid cells.</li>
-          <li><b>Brush Strength</b> sets how strongly each stroke pushes the
-              soil mix toward the selected type.</li>
+          <li><b>Effect</b> controls how strength falls off across the brush:
+              <b>Constant</b> paints at full strength everywhere inside it,
+              <b>Gaussian</b> fades smoothly toward the edge, and
+              <b>Intelligent</b> additionally fades faster on steep
+              slopes.</li>
         </ul>
         <p>Painting updates the surface colour immediately &mdash; only the
         cells under the brush are recoloured, which is what keeps painting
@@ -97,17 +105,20 @@ GUIDE_TOPICS = [
         </ul>
         <p>A cell that is pure sand appears red; an even mix appears greyish.
         Because real terrain is rarely one pure type, most of the surface shows
-        a blend.</p>
+        a blend. The composition triangle in the Paint tab uses the same
+        colour mapping, so it doubles as a preview of what you're about to
+        paint.</p>
         <p>Colour shows soil <i>type</i> only. Soil <i>depth</i> is a separate
-        thing, shown by the nails &mdash; see the next topic.</p>
+        thing, shown by the pins &mdash; see the next topic.</p>
     """),
 
-        ("Soil depth (bed of nails)", """
+    ("Soil depth (bed of nails)", """
         <h2>Soil depth (bed of nails)</h2>
         <p>Soil depth is shown as a grid of pins hanging down from the terrain
         surface. Each pin sits at its own grid location, and its
         <b>length is proportional to the soil depth</b> at that point.</p>
-        <p>Use the <b>Soil Depth View</b> panel in the sidebar to see them:</p>
+        <p>Use the <b>Soil Depth View</b> section in the Tool Shelf's
+        <b>Terrain</b> tab to control them:</p>
         <ul>
           <li><b>Show bed of nails</b> toggles the pins on and off. When it's
               on, the terrain surface and the block beneath it turn translucent
@@ -152,9 +163,9 @@ GUIDE_TOPICS = [
         <p><b>Painting does nothing.</b> Make sure a terrain is loaded, and that
         you are clicking on the terrain surface rather than the empty
         background.</p>
-        <p><b>I cannot see the depth nails.</b> Orbit down to a low angle &mdash;
-        they hang beneath the solid terrain block, so a top-down view hides
-        them.</p>
+        <p><b>I cannot see the depth pins.</b> Check that <b>Show bed of nails</b>
+        is on in the Terrain tab's Soil Depth View section, and orbit down to
+        a low angle to look up into the translucent terrain.</p>
         <p><b>Saving reports an error.</b> Check that you have write permission
         for the folder you chose, and that the terrain finished loading first.</p>
     """),

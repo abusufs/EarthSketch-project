@@ -13,21 +13,25 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QFormLayout,
     QGroupBox,
-    QLineEdit,
     QSlider,
-    QDoubleSpinBox,
     QComboBox,
-    QFileDialog,
     QCheckBox,
+    QFileDialog,
     QMessageBox,
+    QDockWidget,
+    QTabWidget,
     QScrollArea,
     QFrame,
+    QSizePolicy,
+    QToolBar,
 )
-from PySide6.QtCore import Qt, QEvent
-from PySide6.QtGui import QMouseEvent, QWheelEvent, QShortcut, QKeySequence
+from PySide6.QtCore import Qt, QEvent, QSize
+from PySide6.QtGui import QMouseEvent, QAction, QShortcut, QKeySequence
+
+from . import theme
+from .widgets import CollapsibleBox, SoilSwatch, SoilTriangle
 from ..painting.UndoManager import UndoManager
 from .UserGuide import UserGuideDialog
-
 
 # Import our project classes
 from ..core.Terrain import Terrain
@@ -40,6 +44,7 @@ from ..painting.BrushManager import BrushManager
 
 DEPTH_VALUE_SCALE = 0.02   # "Set": slider 1..100 -> target depth 0.02..2.0 m
 DEPTH_DELTA_SCALE = 0.002  # "Add"/"Subtract": slider 1..100 -> per-application delta 0.002..0.2 m
+
 
 class MainWindow(QMainWindow):
 
@@ -56,189 +61,170 @@ class MainWindow(QMainWindow):
         self.camera: Camera = None
         self.raycast: RayCast = None
         self.brush_manager: BrushManager = None
-        self.undo_manager: UndoManager = None  
+        self.undo_manager: UndoManager = None
 
         # --- Mouse state for camera controls ---
         self.is_orbiting = False
         self.is_panning = False
         self.last_mouse_x = 0
-        self.last_mouse_y = 0           
+        self.last_mouse_y = 0
+
+        self._guide_dialog = None
 
         self.setup_ui()
         self.setup_connections()
         self.setup_mouse_events()
 
+    # ------------------------------------------------------------------
     # UI Setup
+    # ------------------------------------------------------------------
 
     def setup_ui(self):
-        # Main widget
-        central_widget = QWidget()
-        self.setCentralWidget(central_widget)
+        # The 3D viewport is the only central-widget content now; every
+        # control lives in a dock panel around it.
+        self.renderer = Renderer(self)
+        self.setCentralWidget(self.renderer.interactor)
 
-        main_layout = QHBoxLayout()
-        central_widget.setLayout(main_layout)
+        self._build_toolbar()
+        self._build_tool_shelf()
+        self._build_inspector()
 
-        #  Left Sidebar 
-        sidebar = QVBoxLayout()
-        sidebar.setContentsMargins(10, 10, 10, 10)
-        sidebar.setSpacing(8)
+        self.statusBar().showMessage("Ready - Load or generate a terrain")
 
-        # Title
-        title = QLabel("Earth Sketch 3D")
-        title.setStyleSheet("font-size: 24px; font-weight: bold;")
-        sidebar.addWidget(title)
+    def _build_toolbar(self):
+        toolbar = QToolBar("Main")
+        toolbar.setMovable(False)
+        toolbar.setIconSize(QSize(18, 18))
+        toolbar.setToolButtonStyle(Qt.ToolButtonTextOnly)
+        self.addToolBar(toolbar)
 
-        subtitle = QLabel("Terrain Editor")
-        sidebar.addWidget(subtitle)
+        self.actGenerate = QAction("🗺 New Terrain", self)
+        self.actLoad = QAction("📂 Load", self)
+        self.actSave = QAction("💾 Save", self)
+        toolbar.addAction(self.actGenerate)
+        toolbar.addAction(self.actLoad)
+        toolbar.addAction(self.actSave)
+        toolbar.addSeparator()
 
-        #stats panel
-        self.statsPanel = QFrame(central_widget)
-        self.statsPanel.setStyleSheet("""
-            QFrame { background-color: rgba(20, 20, 20, 170); border-radius: 8px; }
-            QLabel { color: white; font-size: 12px; }
-        """)
-        self.statsPanel.setFixedWidth(220)
-        stats_layout = QVBoxLayout()
-        stats_layout.setContentsMargins(10, 8, 10, 8)
-        stats_layout.setSpacing(2)
+        self.actUndo = QAction("↺ Undo", self)
+        self.actRedo = QAction("↻ Redo", self)
+        toolbar.addAction(self.actUndo)
+        toolbar.addAction(self.actRedo)
+        toolbar.addSeparator()
 
-        stats_title = QLabel("Terrain Stats")
-        stats_title.setStyleSheet("font-size: 14px; font-weight: bold;")
-        stats_layout.addWidget(stats_title)
+        self.actResetView = QAction("⟲ Reset View", self)
+        toolbar.addAction(self.actResetView)
+        toolbar.addSeparator()
 
-        self.statsDimsLabel = QLabel("")
-        self.statsElevLabel = QLabel("")
-        self.statsSoilLabel = QLabel("")
-        self.statsDepthLabel = QLabel("")
-        self.statsModifiedLabel = QLabel("")
-        for lbl in (self.statsDimsLabel, self.statsElevLabel, self.statsSoilLabel,
-                    self.statsDepthLabel, self.statsModifiedLabel):
-            lbl.setWordWrap(True)
-            stats_layout.addWidget(lbl)
+        self.actGuide = QAction("❔ Guide (F1)", self)
+        toolbar.addAction(self.actGuide)
 
-        self.statsPanel.setLayout(stats_layout)
-        self.statsPanel.adjustSize()
-        self.statsPanel.hide()
+    # -- Left dock: Tool Shelf (Paint / Terrain tabs) --------------------
 
-        # Painting controls
-        # This group contains both branches of the merged UI:
-        # soil/depth painting controls and the brush controls.
-        paint_group = QGroupBox("Painting")
-        paint_layout = QVBoxLayout()
+    def _build_tool_shelf(self):
+        dock = QDockWidget("Tool Shelf", self)
+        dock.setFeatures(
+            QDockWidget.DockWidgetMovable
+            | QDockWidget.DockWidgetFloatable
+            | QDockWidget.DockWidgetClosable
+        )
+        dock.setMinimumWidth(300)
 
-        # Painting mode
-        mode_label = QLabel("Paint Mode")
+        tabs = QTabWidget()
+        tabs.addTab(self._build_paint_tab(), "Paint")
+        tabs.addTab(self._build_terrain_tab(), "Terrain")
+
+        dock.setWidget(tabs)
+        self.addDockWidget(Qt.LeftDockWidgetArea, dock)
+
+    def _build_paint_tab(self) -> QWidget:
+        scroll, container, layout = self._scrollable_column()
+
+        # --- Mode section ---
+        mode_box = CollapsibleBox("Mode", expanded=True)
+        mode_layout = QFormLayout()
+        mode_layout.setSpacing(8)
+
         self.paintModeCombo = QComboBox()
         self.paintModeCombo.addItems(["Soil", "Depth"])
-        paint_layout.addWidget(mode_label)
-        paint_layout.addWidget(self.paintModeCombo)
+        mode_layout.addRow("Paint mode", self.paintModeCombo)
 
-        # Effect when painting soil or depth
-        effect_label = QLabel("Effect")
-        self.effectCombo = QComboBox()
-        self.effectCombo.addItems(["Constant", "Gaussian", "Intelligent"])
-        paint_layout.addWidget(effect_label)
-        paint_layout.addWidget(self.effectCombo)
-
-        # Soil composition controls
-        self.soilWidget = QWidget()
-        soil_layout = QVBoxLayout()
-        soil_layout.setContentsMargins(0, 0, 0, 0)
-
-        composition_label = QLabel("Soil Composition")
-        soil_layout.addWidget(composition_label)
-
-        custom_soil_layout = QHBoxLayout()
-        self.sandSpin = QDoubleSpinBox()
-        self.sandSpin.setRange(0, 100)
-        self.sandSpin.setValue(50.0)
-
-        self.siltSpin = QDoubleSpinBox()
-        self.siltSpin.setRange(0, 100)
-        self.siltSpin.setValue(30.0)
-
-        self.claySpin = QDoubleSpinBox()
-        self.claySpin.setRange(0, 100)
-        self.claySpin.setValue(20.0)
-
-        for label_text, spin in (
-            ("Sand%", self.sandSpin),
-            ("Silt%", self.siltSpin),
-            ("Clay%", self.claySpin),
-        ):
-            custom_soil_layout.addWidget(QLabel(label_text))
-            custom_soil_layout.addWidget(spin)
-
-        soil_layout.addLayout(custom_soil_layout)
-
-        self.soilSumLabel = QLabel("Sum: 100.0%")
-        soil_layout.addWidget(self.soilSumLabel)
-
-        self.soilWidget.setLayout(soil_layout)
-        paint_layout.addWidget(self.soilWidget)
-
-        # Brush size
-        brush_size_label = QLabel("Brush Size")
-        self.brushSize = QSlider(Qt.Horizontal)
-        self.brushSize.setMinimum(1)
-        self.brushSize.setMaximum(100)
-        self.brushSize.setValue(25)
-
-        self.brushSizeValue = QLabel("25")
-        brush_size_row = QHBoxLayout()
-        brush_size_row.addWidget(self.brushSize)
-        brush_size_row.addWidget(self.brushSizeValue)
-
-        paint_layout.addWidget(brush_size_label)
-        paint_layout.addLayout(brush_size_row)
-
-        # Depth editing controls
-        self.depthWidget = QWidget()
-        depth_layout = QVBoxLayout()
-        depth_layout.setContentsMargins(0, 0, 0, 0)
-
-        depth_mode_label = QLabel("Depth Edit")
         self.depthModeCombo = QComboBox()
         self.depthModeCombo.addItems(["Add", "Subtract", "Set"])
-        depth_layout.addWidget(depth_mode_label)
-        depth_layout.addWidget(self.depthModeCombo)
+        mode_layout.addRow("Depth edit", self.depthModeCombo)
 
-        depth_label = QLabel("Depth")
-        self.brushDepth = QSlider(Qt.Horizontal)
-        self.brushDepth.setMinimum(1)
-        self.brushDepth.setMaximum(100)
-        self.brushDepth.setValue(1)
+        self.effectCombo = QComboBox()
+        self.effectCombo.addItems(["Constant", "Gaussian", "Intelligent"])
+        self.effectCombo.setToolTip(
+            "Constant: full strength everywhere in the brush.\n"
+            "Gaussian: soft falloff toward the brush edge.\n"
+            "Intelligent: falls off faster on steep slopes."
+        )
+        mode_layout.addRow("Effect", self.effectCombo)
 
-        self.brushDepthValue = QLabel("1")
-        depth_value_row = QHBoxLayout()
-        depth_value_row.addWidget(self.brushDepth)
-        depth_value_row.addWidget(self.brushDepthValue)
+        mode_box.add_layout(mode_layout)
+        layout.addWidget(mode_box)
 
-        depth_layout.addWidget(depth_label)
-        depth_layout.addLayout(depth_value_row)
+        # --- Brush section ---
+        brush_box = CollapsibleBox("Brush", expanded=True)
+        brush_layout = QVBoxLayout()
+        brush_layout.setSpacing(6)
 
-        self.depthWidget.setLayout(depth_layout)
-        paint_layout.addWidget(self.depthWidget)
+        brush_layout.addWidget(QLabel("Brush Size"))
+        size_row, self.brushSize, self.brushSizeValue = self._slider_row(1, 100, 25)
+        brush_layout.addLayout(size_row)
 
-        paint_group.setLayout(paint_layout)
-        sidebar.addWidget(paint_group)
+        brush_layout.addWidget(QLabel("Depth Amount"))
+        depth_row, self.brushDepth, self.brushDepthValue = self._slider_row(1, 100, 1)
+        brush_layout.addLayout(depth_row)
 
-        #  Terrain Controls 
-        terrain_group = QGroupBox("Terrain")
-        terrain_layout = QVBoxLayout()
+        brush_box.add_layout(brush_layout)
+        layout.addWidget(brush_box)
 
-        self.btnGenerate = QPushButton("Generate New Terrain")
-        self.btnReset = QPushButton("Reset Terrain")
+        # --- Soil composition section ---
+        # A ternary (barycentric) picker replaces the old sand/silt/clay
+        soil_box = CollapsibleBox("Soil Composition", expanded=True)
+        soil_layout = QVBoxLayout()
+        soil_layout.setSpacing(8)
 
-        terrain_layout.addWidget(self.btnGenerate)
-        terrain_layout.addWidget(self.btnReset)
+        self.soilTriangle = SoilTriangle()
+        soil_layout.addWidget(self.soilTriangle)
 
-        terrain_group.setLayout(terrain_layout)
-        sidebar.addWidget(terrain_group)
-        
-        #  Soil Depth View
-        depth_group = QGroupBox("Soil Depth View")
-        depth_layout = QVBoxLayout()
+        readout_row = QHBoxLayout()
+        self.soilSwatch = SoilSwatch()
+        self.soilCompositionLabel = QLabel()
+        self.soilCompositionLabel.setWordWrap(True)
+        readout_row.addWidget(self.soilSwatch)
+        readout_row.addWidget(self.soilCompositionLabel, 1)
+        soil_layout.addLayout(readout_row)
+
+        soil_box.add_layout(soil_layout)
+        layout.addWidget(soil_box)
+
+        layout.addStretch()
+        return scroll
+
+    def _build_terrain_tab(self) -> QWidget:
+        # Generate/Load/Save/Undo/Redo/Guide already live on the toolbar, so
+        scroll, container, layout = self._scrollable_column()
+
+        gen_box = CollapsibleBox("Terrain", expanded=True)
+        gen_layout = QVBoxLayout()
+        gen_layout.setSpacing(6)
+
+        self.btnReset = QPushButton("Clear Terrain")
+        gen_layout.addWidget(self.btnReset)
+
+        gen_box.add_layout(gen_layout)
+        layout.addWidget(gen_box)
+
+        # --- Soil Depth View section ---
+        # Controls Renderer's see-through "bed of nails" visualization -
+        # a render setting, not a paint tool, which is why it lives here
+        # rather than in the Paint tab.
+        depth_view_box = CollapsibleBox("Soil Depth View", expanded=True)
+        depth_view_layout = QVBoxLayout()
+        depth_view_layout.setSpacing(6)
 
         self.chkDepth = QCheckBox("Show bed of nails")
         self.chkDepth.setChecked(True)
@@ -246,9 +232,10 @@ class MainWindow(QMainWindow):
             "Show soil depth as coloured pins hanging from the surface.\n"
             "The terrain turns see-through so the pins inside are visible."
         )
-        depth_layout.addWidget(self.chkDepth)
+        depth_view_layout.addWidget(self.chkDepth)
 
-        exag_label = QLabel("Depth exaggeration")
+        depth_view_layout.addWidget(QLabel("Depth exaggeration"))
+        exag_row = QHBoxLayout()
         self.depthExag = QSlider(Qt.Horizontal)
         self.depthExag.setMinimum(5)
         self.depthExag.setMaximum(60)
@@ -257,121 +244,139 @@ class MainWindow(QMainWindow):
             "Soil depth is under a metre on terrain hundreds of metres tall.\n"
             "This scales the pins so depth differences are visible."
         )
-        self.depthExagValue = QLabel("15% of terrain height")
+        self.depthExagValue = QLabel("15%")
+        self.depthExagValue.setFixedWidth(40)
+        self.depthExagValue.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        exag_row.addWidget(self.depthExag, 1)
+        exag_row.addWidget(self.depthExagValue)
+        depth_view_layout.addLayout(exag_row)
 
-        depth_layout.addWidget(exag_label)
-        depth_layout.addWidget(self.depthExag)
-        depth_layout.addWidget(self.depthExagValue)
+        depth_view_box.add_layout(depth_view_layout)
+        layout.addWidget(depth_view_box)
 
-        depth_group.setLayout(depth_layout)
-        sidebar.addWidget(depth_group)
+        layout.addStretch()
+        return scroll
 
-        # Undo/Redo group
-        history_group = QGroupBox("History")
-        history_layout = QHBoxLayout()
-        self.btnUndo = QPushButton("Undo")
-        self.btnRedo = QPushButton("Redo")
-        history_layout.addWidget(self.btnUndo)
-        history_layout.addWidget(self.btnRedo)
-        history_group.setLayout(history_layout)
-        sidebar.addWidget(history_group)
+    # -- Right dock: Inspector (live stats) ------------------------------
 
-        #  Save / Load 
-        file_group = QGroupBox("Save / Load")
-        file_layout = QVBoxLayout()
+    def _build_inspector(self):
+        dock = QDockWidget("Inspector", self)
+        dock.setFeatures(
+            QDockWidget.DockWidgetMovable
+            | QDockWidget.DockWidgetFloatable
+            | QDockWidget.DockWidgetClosable
+        )
+        dock.setMinimumWidth(260)
 
-        self.btnSave = QPushButton("Save Terrain")
-        self.btnLoad = QPushButton("Load Terrain")
+        panel = QWidget()
+        layout = QVBoxLayout(panel)
+        layout.setContentsMargins(10, 10, 10, 10)
 
-        file_layout.addWidget(self.btnSave)
-        file_layout.addWidget(self.btnLoad)
+        title = QLabel("Earth Sketch 3D")
+        title.setObjectName("panelTitle")
+        subtitle = QLabel("Terrain Editor")
+        subtitle.setObjectName("panelSubtitle")
+        layout.addWidget(title)
+        layout.addWidget(subtitle)
 
-        file_group.setLayout(file_layout)
-        sidebar.addWidget(file_group)
+        stats_group = QGroupBox("Terrain Stats")
+        stats_form = QFormLayout(stats_group)
+        self.statDimensions = self._stat_label()
+        self.statSpacing = self._stat_label()
+        self.statLatitude = self._stat_label()
+        self.statElevation = self._stat_label()
+        self.statSoilComposition = self._stat_label()
+        self.statSoilDepth = self._stat_label()
+        self.statSoilModified = self._stat_label()
+        stats_form.addRow("Dimensions", self.statDimensions)
+        stats_form.addRow("Spacing", self.statSpacing)
+        stats_form.addRow("Latitude", self.statLatitude)
+        stats_form.addRow("Elevation", self.statElevation)
+        stats_form.addRow("Soil mix (avg)", self.statSoilComposition)
+        stats_form.addRow("Soil depth", self.statSoilDepth)
+        stats_form.addRow("Soil modified", self.statSoilModified)
+        layout.addWidget(stats_group)
 
-        #  Help
-        help_group = QGroupBox("Help")
-        help_layout = QVBoxLayout()
+        layout.addStretch()
+        dock.setWidget(panel)
+        self.addDockWidget(Qt.RightDockWidgetArea, dock)
 
-        self.btnGuide = QPushButton("User Guide")
-        self.btnGuide.setToolTip("Open the interactive user guide (F1)")
-        help_layout.addWidget(self.btnGuide)
+    @staticmethod
+    def _stat_label() -> QLabel:
+        label = QLabel("—")
+        label.setObjectName("statValue")
+        return label
 
-        help_group.setLayout(help_layout)
-        sidebar.addWidget(help_group)
+    # -- shared small-widget builders -----------------------------------
 
-        self._guide_dialog = None
+    @staticmethod
+    def _scrollable_column():
+        """A QScrollArea wrapping a vertical layout, for sidebar tab pages."""
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setFrameShape(QFrame.NoFrame)
+        container = QWidget()
+        layout = QVBoxLayout(container)
+        layout.setContentsMargins(8, 8, 8, 8)
+        layout.setSpacing(10)
+        scroll.setWidget(container)
+        return scroll, container, layout
 
-        # Push everything up
-        sidebar.addStretch()
+    @staticmethod
+    def _slider_row(minimum: int, maximum: int, value: int):
+        """A QSlider + numeric QLabel, laid out horizontally."""
+        row = QHBoxLayout()
+        slider = QSlider(Qt.Horizontal)
+        slider.setMinimum(minimum)
+        slider.setMaximum(maximum)
+        slider.setValue(value)
+        value_label = QLabel(str(value))
+        value_label.setFixedWidth(32)
+        value_label.setAlignment(Qt.AlignRight | Qt.AlignVCenter)
+        row.addWidget(slider, 1)
+        row.addWidget(value_label)
+        return row, slider, value_label
 
-        # Sidebar widget
-        sidebar_widget = QWidget()
-        sidebar_widget.setLayout(sidebar)
-
-        # Wrap the sidebar in a scroll area instead of giving it a fixed
-        # width/height on its own. Previously, if the panel's natural
-        # (readable) height didn't fit in the window, Qt would squeeze every
-        # row down to fit rather than showing a scrollbar - that's what made
-        # the Painting section unreadable. Now, if content doesn't fit, the
-        # user scrolls the panel instead of the text getting crushed.
-        sidebar_scroll = QScrollArea()
-        sidebar_scroll.setWidget(sidebar_widget)
-        sidebar_scroll.setWidgetResizable(True)
-        sidebar_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
-        sidebar_scroll.setFixedWidth(300)
-
-        #  PyVista Viewport 
-        self.renderer = Renderer(self)
-        
-        #  Main Layout 
-        main_layout.addWidget(sidebar_scroll)
-        main_layout.addWidget(self.renderer.interactor, 1)
-
-        # Keep the window from being resized so short that even the
-        # restructured panel would need to fight for space.
-        self.setMinimumSize(1000, 650)
-
-        #  Status Bar 
-        self.statusBar().showMessage("Ready - Load or generate a terrain")
-
+    # ------------------------------------------------------------------
     # Connections
+    # ------------------------------------------------------------------
 
     def setup_connections(self):
-        self.btnGenerate.clicked.connect(self.generate_terrain)
+        self.actGenerate.triggered.connect(self.generate_terrain)
+        self.actLoad.triggered.connect(self.load_terrain)
+        self.actSave.triggered.connect(self.save_terrain)
+        self.actUndo.triggered.connect(self.undo)
+        self.actRedo.triggered.connect(self.redo)
+        self.actResetView.triggered.connect(self._reset_camera_view)
+        self.actGuide.triggered.connect(self.open_user_guide)
+
         self.btnReset.clicked.connect(self.reset_terrain)
-        self.btnSave.clicked.connect(self.save_terrain)
-        self.btnLoad.clicked.connect(self.load_terrain)
-        self.btnUndo.clicked.connect(self.undo)
-        self.btnRedo.clicked.connect(self.redo)
-        self.btnGuide.clicked.connect(self.open_user_guide)
         QShortcut(QKeySequence("F1"), self, self.open_user_guide)
 
-        self.sandSpin.valueChanged.connect(self._apply_custom_soil)
-        self.siltSpin.valueChanged.connect(self._apply_custom_soil)
-        self.claySpin.valueChanged.connect(self._apply_custom_soil)
+        self.soilTriangle.compositionChanged.connect(self._on_soil_composition_changed)
         self.paintModeCombo.currentTextChanged.connect(self.change_paint_mode)
         self.effectCombo.currentTextChanged.connect(self.change_effect)
         self.depthModeCombo.currentTextChanged.connect(self.change_depth_mode)
         self.brushDepth.valueChanged.connect(self._on_brush_depth_changed)
+        self.brushSize.valueChanged.connect(self._on_brush_size_changed)
 
-        # These two were never wired up: the checkbox and slider existed and
-        # looked interactive, but nothing called toggle_depth_view() or
-        # change_depth_exaggeration() when they changed - clicking "Show bed
-        # of nails" did nothing, and the terrain rendered see-through on
-        # every load/generate regardless of the checkbox because the
-        # renderer's default (show_depth=True) was never being overridden.
         self.chkDepth.toggled.connect(self.toggle_depth_view)
         self.depthExag.valueChanged.connect(self.change_depth_exaggeration)
         # Sync the slider's enabled state to the checkbox's actual state now
         # that toggling it does something.
         self.depthExag.setEnabled(self.chkDepth.isChecked())
 
+    def _reset_camera_view(self):
+        if self.camera is not None:
+            self.camera.reset()
+            self.statusBar().showMessage("Camera reset")
+
+    # ------------------------------------------------------------------
     # Mouse Events (for Camera controls)
+    # ------------------------------------------------------------------
 
     def setup_mouse_events(self):
         """Connect mouse events to the plotter interactor."""
-        # PyVista's interactor gives us mouse events via Qt
         self.renderer.interactor.installEventFilter(self)
 
     def open_user_guide(self):
@@ -382,37 +387,21 @@ class MainWindow(QMainWindow):
         self._guide_dialog.show()
         self._guide_dialog.raise_()
         self._guide_dialog.activateWindow()
-    
-    def toggle_depth_view(self, checked: bool):
-        """Switch between the solid soil-type view and the see-through depth view."""
-        self.renderer.set_depth_visible(checked)
-        self.depthExag.setEnabled(checked)
-        self.statusBar().showMessage(
-            "Depth view on - terrain is see-through so the soil-depth pins are visible"
-            if checked else
-            "Depth view off - showing the solid soil-type surface"
-        )
-
-    def change_depth_exaggeration(self, value: int):
-        """Rescale the depth pins. True depths are unchanged - only the drawing is scaled."""
-        self.depthExagValue.setText(f"{value}% of terrain height")
-        self.renderer.set_depth_exaggeration(value / 100.0)
 
     def eventFilter(self, obj, event):
         """Handle mouse events on the plotter."""
         if obj == self.renderer.interactor:
             event_type = event.type()
-            # Use QEvent.Type constants (or the int constants)
             if event_type == QEvent.Type.MouseButtonPress:
                 self.mouse_press_event(event)
-                return True 
+                return True
             elif event_type == QEvent.Type.MouseMove:
                 if self.is_stroking or self.is_orbiting:
                     self.mouse_move_event(event)
                     return True
             elif event_type == QEvent.Type.MouseButtonRelease:
                 self.mouse_release_event(event)
-                return True 
+                return True
             elif event_type == QEvent.Type.Wheel:
                 self.wheel_event(event)
                 return True
@@ -420,19 +409,14 @@ class MainWindow(QMainWindow):
 
     def mouse_move_event(self, event):
         """Handle painting and camera rotation."""
-
-        # Left-click painting
         if self.is_stroking:
             self._paint_at(event)
             return
 
-        # Right-click camera rotation
         if self.is_orbiting and self.camera is not None:
             if not (event.buttons() & Qt.RightButton):
-                self.is_orbiting=False
+                self.is_orbiting = False
                 return
-
-
 
         dx = event.position().x() - self.last_mouse_x
         dy = event.position().y() - self.last_mouse_y
@@ -444,7 +428,6 @@ class MainWindow(QMainWindow):
 
     def mouse_press_event(self, event: QMouseEvent):
         """Left-click paints, right-click rotates the camera."""
-
         if event.button() == Qt.LeftButton:
             if self.brush_manager is not None and self.raycast is not None:
                 self.is_stroking = True
@@ -458,68 +441,52 @@ class MainWindow(QMainWindow):
 
     def mouse_release_event(self, event):
         """Stop painting or camera rotation."""
-        try:
-            if event.button() == Qt.LeftButton:
-                if self.is_stroking:
-                    if self.brush_manager is not None:
-                        self.brush_manager.end_stroke()
-                    if self.raycast is not None:
-                        self.raycast.update_elevation_cache() #refresh raycast variables
-                    self.update_stats_panel()
-
-            elif event.button() == Qt.RightButton:
-                pass
-        finally:
-            
-            if event.button() == Qt.LeftButton:
+        if event.button() == Qt.LeftButton:
+            if self.is_stroking:
                 self.is_stroking = False
-            elif event.button() == Qt.RightButton:
-                self.is_orbiting = False
-            
+                if self.brush_manager is not None:
+                    self.brush_manager.end_stroke()
+                if self.raycast is not None:
+                    self.raycast.update_elevation_cache()
+                self._update_stats()
+
+        elif event.button() == Qt.RightButton:
+            self.is_orbiting = False
 
     def wheel_event(self, event):
         """Handle scroll wheel: zoom."""
         if self.camera is not None:
-            # QWheelEvent returns angleDelta in eighths of a degree
-            delta = event.angleDelta().y() / 120  # Normalize to scroll steps
-            self.camera.zoom(delta * 0.5)  # Zoom speed
+            delta = event.angleDelta().y() / 120
+            self.camera.zoom(delta * 0.5)
 
+    # ------------------------------------------------------------------
     # Core Functions
+    # ------------------------------------------------------------------
 
     def generate_terrain(self):
-        """
-        Generate a simple terrain programmatically for testing.
-        This creates a 50x50 grid with a simple hill.
-        """
+        """Generate a simple terrain programmatically for testing."""
         self.statusBar().showMessage("Generating terrain...")
 
         try:
-            # Create a falt 100x100 grid
+            import math
+
             width = 100
             height = 100
             spacing = 1.0
             latitude = 0.0
 
-            # Build a simple hill in the center
-            import math
             elevations = []
             for row in range(height):
                 row_values = []
                 for col in range(width):
-                    # Distance from center
                     dx = (col - width / 2) / (width / 2)
                     dy = (row - height / 2) / (height / 2)
-                    # Simple Gaussian hill
-                    elev = 5.0 * math.exp(-(dx*dx + dy*dy) * 2.0)
+                    elev = 5.0 * math.exp(-(dx * dx + dy * dy) * 2.0)
                     row_values.append(elev)
                 elevations.append(row_values)
 
-            # Create the Terrain object
             self.terrain = Terrain(width, height, spacing, latitude, elevations)
-
-            # Set up renderer and camera
             self._setup_visuals()
-
             self.statusBar().showMessage(f"Terrain generated: {width}x{height}")
 
         except Exception as e:
@@ -528,38 +495,27 @@ class MainWindow(QMainWindow):
 
     def reset_terrain(self):
         """Reset the terrain (remove from view)."""
-        
-        # Remove the actor from the plotter
         self.renderer.clear_terrain()
         self.terrain = None
-        self.raycast = None           
+        self.raycast = None
         self.brush_manager = None
         self.undo_manager = None
         self.statusBar().showMessage("Terrain Reset")
-        self.update_stats_panel()
+        self._update_stats()
 
-        
     def load_terrain(self):
         """Load a terrain from a .elv file."""
         file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Load Terrain",
-            "",
-            "ELV Files (*.elv);;All Files (*)"
+            self, "Load Terrain", "", "ELV Files (*.elv);;All Files (*)"
         )
-
         if not file_path:
             return
 
         self.statusBar().showMessage(f"Loading terrain from {os.path.basename(file_path)}...")
 
         try:
-            # Use TerrainLoader to load the file
             self.terrain = TerrainLoader.load(file_path)
-
-            # Set up renderer and camera
             self._setup_visuals()
-
             self.statusBar().showMessage(f"Loaded: {os.path.basename(file_path)}")
 
         except TerrainLoadError as e:
@@ -606,136 +562,173 @@ class MainWindow(QMainWindow):
         if hit is not None:
             self.brush_manager.paint(hit)
 
-    def _apply_custom_soil(self):
-        sand, silt, clay = self.sandSpin.value(), self.siltSpin.value(), self.claySpin.value()
-        total = sand + silt + clay
-        self.soilSumLabel.setText(f"Sum: {total:.1f}%")
-
-        if abs(total - 100.0) > 0.01:
-            self.soilSumLabel.setStyleSheet("color: red;")
-            return
-        self.soilSumLabel.setStyleSheet("")
+    def _on_soil_composition_changed(self, sand: float, silt: float, clay: float):
+        """
+        Called whenever the SoilTriangle picker moves. Its output always sums
+        to 100% by construction (barycentric weights of a point inside a
+        triangle sum to 1), so unlike the old spinbox trio there's no
+        normalization or validation to do here - just apply it.
+        """
+        self.soilCompositionLabel.setText(
+            f"Sand {sand:.0f}%  ·  Silt {silt:.0f}%  ·  Clay {clay:.0f}%"
+        )
+        self.soilSwatch.set_ratios(sand, silt, clay)
 
         if self.brush_manager is not None:
-            norm_sand = sand / total
-            norm_silt = silt / total
-            norm_clay = clay / total
-            self.brush_manager.set_custom_soil(norm_sand * 100, norm_silt * 100, norm_clay * 100)
+            self.brush_manager.set_custom_soil(sand, silt, clay)
 
     def change_paint_mode(self, mode: str):
         self.statusBar().showMessage(f"Paint mode: {mode}")
         is_soil = mode.lower() == "soil"
-        self.soilWidget.setVisible(is_soil)
-        self.depthWidget.setVisible(not is_soil)
-
+        self.soilTriangle.setEnabled(is_soil)
+        self.depthModeCombo.setEnabled(not is_soil)
+        self.brushDepth.setEnabled(not is_soil)
         if self.brush_manager is not None:
             self.brush_manager.set_paint_mode(mode.lower())
         if self.renderer is not None:
-            self.renderer.set_colour_mode(mode.lower()) 
+            self.renderer.set_colour_mode(mode.lower())
+
+    def change_depth_mode(self, mode: str):
+        if self.brush_manager is not None:
+            self.brush_manager.set_depth_mode(mode.lower())
+            # "Set" and "Add"/"Subtract" use different scales for the same
+            # slider position, so re-apply the current value through the
+            # newly-selected mode's scale.
+            self._on_brush_depth_changed(self.brushDepth.value())
 
     def change_effect(self, effect: str):
         if self.brush_manager is not None:
             self.brush_manager.set_effect(effect.lower())
 
-    def change_depth_mode(self, mode: str):
-        if self.brush_manager is not None:
-            self.brush_manager.set_depth_mode(mode.lower())
-            self._on_brush_depth_changed(self.brushDepth.value())
+    def toggle_depth_view(self, checked: bool):
+        """Switch between the solid soil-type view and the see-through depth view."""
+        self.renderer.set_depth_visible(checked)
+        self.depthExag.setEnabled(checked)
+        self.statusBar().showMessage(
+            "Depth view on - terrain is see-through so the soil-depth pins are visible"
+            if checked else
+            "Depth view off - showing the solid soil-type surface"
+        )
+
+    def change_depth_exaggeration(self, value: int):
+        """Rescale the depth pins. True depths are unchanged - only the drawing is scaled."""
+        self.depthExagValue.setText(f"{value}%")
+        self.renderer.set_depth_exaggeration(value / 100.0)
 
     def _on_brush_depth_changed(self, value: int):
         self.brushDepthValue.setText(str(value))
-        if self.brush_manager is  None:
+        if self.brush_manager is None:
             return
-        if self.depthModeCombo.currentText().lower() =="set":
+        # The slider is a plain 1..100 dial; scale it into real metres here
+        # rather than handing raw slider units straight to the brush (a
+        # "Set" of 100 would otherwise mean a 100 m deep stroke).
+        if self.depthModeCombo.currentText().lower() == "set":
             self.brush_manager.set_depth_value(value * DEPTH_VALUE_SCALE)
         else:
             self.brush_manager.set_depth_delta(value * DEPTH_DELTA_SCALE)
-
-    # Internal Setup Methods
-
-    def _setup_visuals(self):
-        """
-        Set up the renderer and camera for the current terrain.
-        This is called after loading or generating a terrain.
-        """
-        if self.terrain is None:
-            return
-
-        # Set the terrain in the renderer
-        self.renderer.set_terrain(self.terrain)
-
-        # Create the camera if it doesn't exist
-        if self.camera is None:
-            self.camera = Camera(self.renderer.plot)
-
-        # Focus the camera on the terrain
-        self.camera.focus_on_terrain(self.terrain)
-
-        self.raycast = RayCast(
-            plotter =self.renderer.plot, 
-            #terrain_mesh =self.renderer.mesh,
-            cell_spacing = self.terrain.spacing,
-            terrain=self.terrain
-        )
-
-        self.undo_manager = UndoManager(
-            terrain=self.terrain,
-            renderer=self.renderer
-        )
-
-        self.brush_manager = BrushManager(
-            terrain = self.terrain,
-            renderer=self.renderer,
-            undo_manager=self.undo_manager
-        )
-
-        self.brush_manager.set_size(self.brushSize.value())
-        self._apply_custom_soil()
-        self.change_paint_mode(self.paintModeCombo.currentText())
-        self.change_effect(self.effectCombo.currentText())
-        self.brush_manager.set_depth_mode(self.depthModeCombo.currentText().lower())
-        self._on_brush_depth_changed(self.brushDepth.value())
-        self.brush_manager.set_depth_value(float(self.brushDepth.value()))
-        
-        # Update status
-        self.statusBar().showMessage(   
-            f"Terrain: {self.terrain.width}x{self.terrain.height}, "
-            f"modified: {self.terrain.is_soil_modified}"
-        )
-    
 
     def _on_brush_size_changed(self, value: int):
         self.brushSizeValue.setText(str(value))
         if self.brush_manager is not None:
             self.brush_manager.set_size(value)
 
+    # ------------------------------------------------------------------
+    # Internal Setup Methods
+    # ------------------------------------------------------------------
+
+    def _setup_visuals(self):
+        """Set up the renderer and camera for the current terrain."""
+        if self.terrain is None:
+            return
+
+        self.renderer.set_terrain(self.terrain)
+
+        if self.camera is None:
+            self.camera = Camera(self.renderer.plot)
+
+        self.camera.focus_on_terrain(self.terrain)
+
+        self.raycast = RayCast(
+            plotter=self.renderer.plot,
+            cell_spacing=self.terrain.spacing,
+            terrain=self.terrain,
+        )
+
+        self.undo_manager = UndoManager(terrain=self.terrain, renderer=self.renderer)
+
+        self.brush_manager = BrushManager(
+            terrain=self.terrain, renderer=self.renderer, undo_manager=self.undo_manager
+        )
+
+        self.brush_manager.set_size(self.brushSize.value())
+        self._on_soil_composition_changed(*self.soilTriangle.composition())
+        self.change_paint_mode(self.paintModeCombo.currentText())
+        self.change_effect(self.effectCombo.currentText())
+        self.brush_manager.set_depth_mode(self.depthModeCombo.currentText().lower())
+        self._on_brush_depth_changed(self.brushDepth.value())
+
+        self._update_stats()
+        self.statusBar().showMessage(
+            f"Terrain: {self.terrain.width}x{self.terrain.height}, "
+            f"modified: {self.terrain.is_soil_modified}"
+        )
+
+    def _update_stats(self):
+        """Refresh the Inspector dock's live terrain/soil readout."""
+        if self.terrain is None:
+            for label in (
+                self.statDimensions,
+                self.statSpacing,
+                self.statLatitude,
+                self.statElevation,
+                self.statSoilComposition,
+                self.statSoilDepth,
+                self.statSoilModified,
+            ):
+                label.setText("—")
+            return
+
+        elev_stats = self.terrain.get_elevation_stats()
+        soil_stats = self.terrain.get_soil_stats()
+        self.statDimensions.setText(f"{self.terrain.width} x {self.terrain.height}")
+        self.statSpacing.setText(f"{self.terrain.spacing} m")
+        self.statLatitude.setText(f"{self.terrain.latitude}°")
+        self.statElevation.setText(
+            f"{elev_stats['min']:.1f}m – {elev_stats['max']:.1f}m "
+            f"(avg {elev_stats['mean']:.1f}m)"
+        )
+        self.statSoilComposition.setText(
+            f"sand {soil_stats['sand']['mean']:.1f}% · "
+            f"silt {soil_stats['silt']['mean']:.1f}% · "
+            f"clay {soil_stats['clay']['mean']:.1f}%"
+        )
+        self.statSoilDepth.setText(
+            f"{soil_stats['depth']['min']:.2f}–{soil_stats['depth']['max']:.2f} m "
+            f"(avg {soil_stats['depth']['mean']:.2f} m)"
+        )
+        self.statSoilModified.setText("Yes" if self.terrain.is_soil_modified else "No")
+
+    # ------------------------------------------------------------------
     # Keyboard Shortcuts
+    # ------------------------------------------------------------------
 
     def keyPressEvent(self, event):
         """Handle keyboard shortcuts."""
-        # Undo and Redo keysequence: Undo = Ctrl + Z/Ctrl+Y and Redo = Shift + Ctrl + Z
         if event.matches(QKeySequence.Undo):
             self.undo()
         elif event.matches(QKeySequence.Redo):
             self.redo()
 
-        # Reset camera
         elif event.key() == Qt.Key_R:
-            if self.camera is not None:
-                self.camera.reset()
-                self.statusBar().showMessage("Camera reset")
+            self._reset_camera_view()
 
         elif event.key() == Qt.Key_1:
             self.paintModeCombo.setCurrentText("Soil")
         elif event.key() == Qt.Key_2:
             self.paintModeCombo.setCurrentText("Depth")
-
-        # Decrease brush size
         elif event.key() == Qt.Key_BracketLeft:
             new_size = max(1, self.brushSize.value() - 5)
             self.brushSize.setValue(new_size)
-
-        # Increase brush size
         elif event.key() == Qt.Key_BracketRight:
             new_size = min(100, self.brushSize.value() + 5)
             self.brushSize.setValue(new_size)
@@ -743,50 +736,6 @@ class MainWindow(QMainWindow):
         else:
             super().keyPressEvent(event)
 
-    def update_stats_panel(self):
-        if self.terrain is None:
-            self.statsPanel.hide()
-            return
-
-        t = self.terrain
-        elev = t.get_elevation_stats()
-        soil = t.get_soil_stats()
-
-        self.statsDimsLabel.setText(
-            f"Size: {t.width} x {t.height}  |  Spacing: {t.spacing:.2f} m\n"
-            f"Latitude: {t.latitude:.2f}°"
-        )
-        self.statsElevLabel.setText(
-            f"Elevation: {elev['min']:.1f} – {elev['max']:.1f} m "
-            f"(mean {elev['mean']:.1f} m)"
-        )
-        self.statsSoilLabel.setText(
-            f"Soil mix (mean): sand {soil['sand']['mean']:.1f}%, "
-            f"silt {soil['silt']['mean']:.1f}%, clay {soil['clay']['mean']:.1f}%"
-        )
-        self.statsDepthLabel.setText(
-            f"Soil depth: {soil['depth']['min']:.2f} – {soil['depth']['max']:.2f} m "
-            f"(mean {soil['depth']['mean']:.2f} m)"
-        )
-        self.statsModifiedLabel.setText(
-            f"Modified: {'Yes' if t.is_soil_modified else 'No'}"
-        )
-
-        self.statsPanel.adjustSize()
-        self.statsPanel.show()
-        self._position_stats_panel()
-
-    def _position_stats_panel(self):
-        margin = 12
-        self.statsPanel.move(
-            self.centralWidget().width() - self.statsPanel.width() - margin,
-            margin
-        )
-
-    def resizeEvent(self, event):
-        super().resizeEvent(event)
-        self._position_stats_panel()
-        
     def undo(self):
         if self.undo_manager is None:
             return
@@ -794,9 +743,9 @@ class MainWindow(QMainWindow):
             if self.raycast is not None:
                 self.raycast.update_elevation_cache()
             self.statusBar().showMessage("Undo")
-            self.update_stats_panel()
         else:
             self.statusBar().showMessage("Nothing to undo.")
+        self._update_stats()
 
     def redo(self):
         if self.undo_manager is None:
@@ -805,12 +754,15 @@ class MainWindow(QMainWindow):
             if self.raycast is not None:
                 self.raycast.update_elevation_cache()
             self.statusBar().showMessage("Redo")
-            self.update_stats_panel()
         else:
             self.statusBar().showMessage("Nothing to redo.")
+        self._update_stats()
+
 
 def main():
     app = QApplication([])
+    app.setStyle("Fusion")
+    app.setStyleSheet(theme.STYLESHEET)
     window = MainWindow()
     window.show()
     app.exec()

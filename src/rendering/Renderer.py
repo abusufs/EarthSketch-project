@@ -342,7 +342,10 @@ class Renderer:
         self.mesh = None
         self.base_mesh = None
         self.nails_mesh = None
-        self._compute_depth_range()
+        # Was self._compute_depth_range() - that method doesn't exist (it's
+        # compute_depth_range, no leading underscore); as written this would
+        # raise AttributeError the first time update_elevations() ran.
+        self.compute_depth_range()
         self._build_mesh()
         self._build_base()
         self._build_nails()

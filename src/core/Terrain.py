@@ -46,10 +46,6 @@ class Terrain:
         self.spacing = spacing   # spacing between adjacent terrain points (meters)
         self.elevations = elevations  # elevations of points within grid (2D list)
         
-        #  [row][col] -- accessing sand at row 5, col 
-        #  soil needs defaults 
-        #  "for _ in range(width)" meaning we don't care about the loop variable
-        
         self._initialize_soil_from_terrain() # * gradient/elevation-aware defaults, not flat constants
         self.is_soil_modified = False 
 
@@ -194,19 +190,17 @@ class Terrain:
                           clay: float, depth: float) -> None: # set all soil properties at once
         self.set_soil_texture(row, col, sand, silt, clay)
         self.set_soil_depth(row, col, depth)
-    
-    # Bulk Operations - better performance for painting many cells
-    # instead of updating one cell at a time, we update whole grids which is 100X faster
+
 
     def get_elevation_grid_numpy(self) -> np.ndarray:  # returns elevations as nump array for faster processing
         return np.array(self.elevations, dtype=np.float32)
 
 
     
-    def get_gradient_magnitude(self)->np.ndarray:
-        elev = np.asarray(self.elevations,dtype = np.float32)
-        gx,gy = np.gradient(elev,self.spacing)
-        return np.sqrt(gy**2 + gy**2 )
+    def get_gradient_magnitude(self) -> np.ndarray:
+        elev = np.asarray(self.elevations, dtype=np.float32)
+        gx, gy = np.gradient(elev, self.spacing)
+        return np.sqrt(gx**2 + gy**2)
     
     def get_soil_grids_numpy(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]: # returns all four grids as numpy arrays
         """Return all soil grids as NumPy arrays."""
@@ -327,12 +321,9 @@ class Terrain:
     
     # OUTPUT
     # human read summary of terrain
-    # Can be used for debugging and user feedback
+    # used for debugging
     
-    def print_summary(self) -> None: # print terrain summary
-        # quick way to see whats in the terrain
-        # useful for debugging and user feedback 
-        # Do Later on 
+    def print_summary(self) -> None: # print terrain summary 
         
         print("Terrain Summary:")
         print("  Dimensions: " + str(self.width) + " x " + str(self.height) + " grid")
