@@ -23,15 +23,11 @@ class Renderer:
         self.nails_mesh: Optional[pv.PolyData] = None
         self.nails_actor: Optional[pv.Actor] = None
         self.colour_mode :COLOUR_MODES = "soil"
-<<<<<<< HEAD
         self.depth_max = 1.0
         self.depth_min =0.0
-=======
-        
         self.show_depth: bool = True          # bed-of-nails view on by default
         self.depth_exaggeration: float = 0.15  # deepest pin = 15% of terrain relief
         self.nail_density: int = 45            # approx. pins per axis
->>>>>>> 94c8327d3759088c4286faf416e45cdf856cb880
 
     @property
     def interactor(self):
