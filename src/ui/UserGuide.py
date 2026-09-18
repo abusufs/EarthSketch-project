@@ -63,7 +63,7 @@ GUIDE_TOPICS = [
     ("Moving the camera", """
         <h2>Moving the camera</h2>
         <table cellpadding="4">
-          <tr><td><b>Left-click + drag</b></td><td>Orbit around the terrain</td></tr>
+          <tr><td><b>Right-click + drag</b></td><td>Orbit around the terrain</td></tr>
           <tr><td><b>Scroll wheel</b></td><td>Zoom in and out</td></tr>
           <tr><td><b>Middle-click + drag</b></td><td>Pan the view</td></tr>
         </table>
@@ -102,18 +102,27 @@ GUIDE_TOPICS = [
         thing, shown by the nails &mdash; see the next topic.</p>
     """),
 
-    ("Soil depth (bed of nails)", """
+        ("Soil depth (bed of nails)", """
         <h2>Soil depth (bed of nails)</h2>
-        <p>Soil depth is shown as a grid of vertical pins hanging beneath the
-        terrain block. Each pin sits at its own grid location, and its
+        <p>Soil depth is shown as a grid of pins hanging down from the terrain
+        surface. Each pin sits at its own grid location, and its
         <b>length is proportional to the soil depth</b> at that point.</p>
-        <p>The pins are also colour-mapped, and the scale beside the viewport
-        reads <b>Soil depth (m)</b> in real metres.</p>
-        <p><b>Note on scale:</b> soil depth here is well under a metre, while
-        the landscape itself is hundreds of metres tall. If the pins were drawn
-        at true scale they would be invisible, so they are drawn with a
-        vertical exaggeration factor that scales to each terrain's relief. The
-        colour scale always shows true, unexaggerated depth values.</p>
+        <p>Use the <b>Soil Depth View</b> panel in the sidebar to see them:</p>
+        <ul>
+          <li><b>Show bed of nails</b> toggles the pins on and off. When it's
+              on, the terrain surface and the block beneath it turn translucent
+              so the pins are visible inside &mdash; turn it off to go back to
+              the solid, opaque soil-type view.</li>
+          <li><b>Depth exaggeration</b> controls how tall the pins are drawn, as
+              a percentage of the terrain's own height. This exists because
+              real soil depth is under a metre on terrain that can be hundreds
+              of metres tall &mdash; drawn at true scale the pins would be
+              invisible, so they're stretched to a visible size.</li>
+        </ul>
+        <p>The colour scale beside the viewport, labelled <b>Soil depth (m)</b>,
+        always reads <i>true</i> depth in metres regardless of how the
+        exaggeration slider is set &mdash; only the drawn pin length changes,
+        never the value it represents.</p>
     """),
 
     ("Default soil initialisation", """
