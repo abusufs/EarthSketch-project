@@ -23,6 +23,8 @@ class Renderer:
         self.nails_mesh: Optional[pv.PolyData] = None
         self.nails_actor: Optional[pv.Actor] = None
         self.colour_mode :COLOUR_MODES = "soil"
+        self.depth_max = 1.0
+        self.depth_min =0.0
 
     @property
     def interactor(self):
@@ -32,6 +34,7 @@ class Renderer:
     def set_terrain(self, terrain: Terrain) -> None:
         self.terrain = terrain
         # use elements of terrain to develop the rest
+        self.compute_depth_range()
         self._build_mesh()
         self._build_base()
         self._build_nails()
@@ -162,9 +165,20 @@ class Renderer:
         self.colour_mode=colourmode
         self.update_colours()
 
+    def compute_depth_range(self):
+        if self.terrain is None:
+            return
+        depth = np.asarray(self.terrain.depth,dtype = np.float32)
+        dmin,dmax = float(depth.min()),float(depth.max())
+
+        if dmax -dmin <1e-9:
+            dmax = dmin +1e-3
+        self.depth_max,self.depth_min = dmax,dmin
+
     def _depth_ramp_colours(self, depth_slice: np.ndarray, d_min: float, d_max: float) -> np.ndarray:
         """Map depth values to a single-hue contrast ramp: dark teal (shallow) -> bright cyan (deep)."""
         span = d_max - d_min
+        t = np.clip(t, 0.0, 1.0)
         t = (depth_slice - d_min) / span if span > 1e-9 else np.zeros_like(depth_slice)
         base = np.array([0.05, 0.35, 0.45], dtype=np.float32)   # dark teal, shallow
         peak = np.array([0.35, 0.95, 1.00], dtype=np.float32)   # bright cyan, deep
@@ -184,8 +198,8 @@ class Renderer:
             return colours.reshape(-1, 3).astype(np.float32)
         else:
             depth = np.array(self.terrain.depth, dtype=np.float32)
-            d_min, d_max = float(depth.min()), float(depth.max())
-            colours = self._depth_ramp_colours(depth[:-1, :-1], d_min, d_max)
+           
+            colours = self._depth_ramp_colours(depth[:-1, :-1], self.depth_min, self.depth_max)
             return colours.reshape(-1, 3).astype(np.float32)
 
     def _update_colours(self) -> None:
@@ -225,10 +239,10 @@ class Renderer:
             clay = np.array([row[c0:c1] for row in self.terrain.clay[r0:r1]], dtype=np.float32)
             region = (np.stack([sand, silt, clay], axis=-1) / 100.0).astype(np.float32)
         else:
-            depth_full =np.asarray(self.terrain.depth,dtype=np.float32)
-            depth_min,depth_max=float(depth_full.min()),float(depth_full.max())
+            
+            
             depth_region = np.array([row[c0:c1] for row in self.terrain.depth[r0:r1]], dtype=np.float32)
-            region = self._depth_ramp_colours(depth_region,depth_min,depth_max).astype(np.float32)
+            region = self._depth_ramp_colours(depth_region,self.depth_min,self.depth_max).astype(np.float32)
             
 
         
@@ -302,6 +316,7 @@ class Renderer:
         self.mesh = None
         self.base_mesh = None
         self.nails_mesh = None
+        self._compute_depth_range()
         self._build_mesh()
         self._build_base()
         self._build_nails()
