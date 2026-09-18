@@ -197,9 +197,16 @@ class Terrain:
     
     # Bulk Operations - better performance for painting many cells
     # instead of updating one cell at a time, we update whole grids which is 100X faster
-    
+
     def get_elevation_grid_numpy(self) -> np.ndarray:  # returns elevations as nump array for faster processing
         return np.array(self.elevations, dtype=np.float32)
+
+
+    
+    def get_gradient_magnitude(self)->np.ndarray:
+        elev = np.asarray(self.elevations,dtype = np.float32)
+        gx,gy = np.gradient(elev,self.spacing)
+        return np.sqrt(gy**2 + gy**2 )
     
     def get_soil_grids_numpy(self) -> Tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]: # returns all four grids as numpy arrays
         """Return all soil grids as NumPy arrays."""

@@ -34,6 +34,9 @@ from ..rendering.Camera import Camera
 from ..painting.RayCast import RayCast
 from ..painting.BrushManager import BrushManager
 
+DEPTH_VALUE_SCALE = 0.02   # "Set": slider 1..100 -> target depth 0.02..2.0 m
+DEPTH_DELTA_SCALE = 0.002  # "Add"/"Subtract": slider 1..100 -> per-application delta 0.002..0.2 m
+
 class MainWindow(QMainWindow):
 
     def __init__(self):
@@ -86,22 +89,26 @@ class MainWindow(QMainWindow):
         paint_group = QGroupBox("Painting")
         paint_layout = QVBoxLayout()
 
+        #painting mode
         mode_label = QLabel("Paint Mode")
         self.paintModeCombo = QComboBox()
         self.paintModeCombo.addItems(["Soil", "Depth"])
         paint_layout.addWidget(mode_label)
         paint_layout.addWidget(self.paintModeCombo)
 
-        depth_mode_label = QLabel("Depth Edit")
-        self.depthModeCombo = QComboBox()
-        self.depthModeCombo.addItems(["Add", "Subtract", "Set"])
-        paint_layout.addWidget(depth_mode_label)
-        paint_layout.addWidget(self.depthModeCombo)
+        #effect when painting soil or depth
+        effect_label = QLabel("Effect")
+        self.effectCombo = QComboBox()
+        self.effectCombo.addItems(["Constant", "Gaussian", "Intelligent"])
+        paint_layout.addWidget(effect_label)
+        paint_layout.addWidget(self.effectCombo)
 
         #Painting Soil Composition
+        self.soilWidget = QWidget()
+        soil_layout = QVBoxLayout()
+        soil_layout.setContentsMargins(0, 0, 0, 0)
         composition_label = QLabel("Soil Composition")
-        paint_layout.addWidget(composition_label)
-
+        soil_layout.addWidget(composition_label)
         custom_soil_layout = QHBoxLayout()
         self.sandSpin = QDoubleSpinBox(); self.sandSpin.setRange(0, 100); self.sandSpin.setValue(50.0)
         self.siltSpin = QDoubleSpinBox(); self.siltSpin.setRange(0, 100); self.siltSpin.setValue(30.0)
@@ -109,10 +116,11 @@ class MainWindow(QMainWindow):
         for label_text, spin in (("Sand%", self.sandSpin), ("Silt%", self.siltSpin), ("Clay%", self.claySpin)):
             custom_soil_layout.addWidget(QLabel(label_text))
             custom_soil_layout.addWidget(spin)
-        paint_layout.addLayout(custom_soil_layout)
-
+        soil_layout.addLayout(custom_soil_layout)
         self.soilSumLabel = QLabel("Sum: 100.0%")
-        paint_layout.addWidget(self.soilSumLabel)
+        soil_layout.addWidget(self.soilSumLabel)
+        self.soilWidget.setLayout(soil_layout)
+        paint_layout.addWidget(self.soilWidget)
 
         # Brush size slider
         brush_size_label = QLabel("Brush Size")
@@ -130,18 +138,25 @@ class MainWindow(QMainWindow):
         paint_layout.addWidget(self.brushSizeValue)
 
         # Brush depth slider
+        self.depthWidget = QWidget()
+        depth_layout = QVBoxLayout()
+        depth_layout.setContentsMargins(0, 0, 0, 0)
+        depth_mode_label = QLabel("Depth Edit")
+        self.depthModeCombo = QComboBox()
+        self.depthModeCombo.addItems(["Add", "Subtract", "Set"])
+        depth_layout.addWidget(depth_mode_label)
+        depth_layout.addWidget(self.depthModeCombo)
         depth_label = QLabel("Depth")
         self.brushDepth = QSlider(Qt.Horizontal)
         self.brushDepth.setMinimum(1)
         self.brushDepth.setMaximum(100)
         self.brushDepth.setValue(1)
-        
-
         self.brushDepthValue = QLabel("1")
-        
-        paint_layout.addWidget(depth_label)
-        paint_layout.addWidget(self.brushDepth)
-        paint_layout.addWidget(self.brushDepthValue)
+        depth_layout.addWidget(depth_label)
+        depth_layout.addWidget(self.brushDepth)
+        depth_layout.addWidget(self.brushDepthValue)
+        self.depthWidget.setLayout(depth_layout)
+        paint_layout.addWidget(self.depthWidget)
 
         # Paint Mode Toggle
         paint_group.setLayout(paint_layout)
@@ -230,6 +245,7 @@ class MainWindow(QMainWindow):
         self.siltSpin.valueChanged.connect(self._apply_custom_soil)
         self.claySpin.valueChanged.connect(self._apply_custom_soil)
         self.paintModeCombo.currentTextChanged.connect(self.change_paint_mode)
+        self.effectCombo.currentTextChanged.connect(self.change_effect)
         self.depthModeCombo.currentTextChanged.connect(self.change_depth_mode)
         self.brushDepth.valueChanged.connect(self._on_brush_depth_changed)
 
@@ -309,16 +325,23 @@ class MainWindow(QMainWindow):
 
     def mouse_release_event(self, event):
         """Stop painting or camera rotation."""
+        try:
+            if event.button() == Qt.LeftButton:
+                if self.is_stroking:
+                    if self.brush_manager is not None:
+                        self.brush_manager.end_stroke()
+                    if self.raycast is not None:
+                        self.raycast.update_elevation_cache() #refresh raycast variables
 
-        if event.button() == Qt.LeftButton:
-            if self.is_stroking:
+            elif event.button() == Qt.RightButton:
+                pass
+        finally:
+            
+            if event.button() == Qt.LeftButton:
                 self.is_stroking = False
-
-                if self.brush_manager is not None:
-                    self.brush_manager.end_stroke()
-
-        elif event.button() == Qt.RightButton:
-            self.is_orbiting = False
+            elif event.button() == Qt.RightButton:
+                self.is_orbiting = False
+            
 
     def wheel_event(self, event):
         """Handle scroll wheel: zoom."""
@@ -467,27 +490,31 @@ class MainWindow(QMainWindow):
     def change_paint_mode(self, mode: str):
         self.statusBar().showMessage(f"Paint mode: {mode}")
         is_soil = mode.lower() == "soil"
-        for spin in (self.sandSpin, self.siltSpin, self.claySpin):
-            spin.setEnabled(is_soil)
-        self.depthModeCombo.setEnabled(not is_soil)
-        self.brushDepth.setEnabled(not is_soil)
+        self.soilWidget.setVisible(is_soil)
+        self.depthWidget.setVisible(not is_soil)
+
         if self.brush_manager is not None:
             self.brush_manager.set_paint_mode(mode.lower())
         if self.renderer is not None:
             self.renderer.set_colour_mode(mode.lower()) 
 
+    def change_effect(self, effect: str):
+        if self.brush_manager is not None:
+            self.brush_manager.set_effect(effect.lower())
+
     def change_depth_mode(self, mode: str):
         if self.brush_manager is not None:
             self.brush_manager.set_depth_mode(mode.lower())
+            self._on_brush_depth_changed(self.brushDepth.value())
 
     def _on_brush_depth_changed(self, value: int):
         self.brushDepthValue.setText(str(value))
         if self.brush_manager is  None:
             return
         if self.depthModeCombo.currentText().lower() =="set":
-            self.brush_manager.set_depth_value(float(value))
+            self.brush_manager.set_depth_value(value * DEPTH_VALUE_SCALE)
         else:
-            self.brush_manager.set_depth_delta(float(value))
+            self.brush_manager.set_depth_delta(value * DEPTH_DELTA_SCALE)
 
     # Internal Setup Methods
 
@@ -530,7 +557,9 @@ class MainWindow(QMainWindow):
         self.brush_manager.set_size(self.brushSize.value())
         self._apply_custom_soil()
         self.change_paint_mode(self.paintModeCombo.currentText())
+        self.change_effect(self.effectCombo.currentText())
         self.brush_manager.set_depth_mode(self.depthModeCombo.currentText().lower())
+        self._on_brush_depth_changed(self.brushDepth.value())
         self.brush_manager.set_depth_value(float(self.brushDepth.value()))
         
         # Update status
@@ -583,6 +612,8 @@ class MainWindow(QMainWindow):
         if self.undo_manager is None:
             return
         if self.undo_manager.undo():
+            if self.raycast is not None:
+                self.raycast.update_elevation_cache()
             self.statusBar().showMessage("Undo")
         else:
             self.statusBar().showMessage("Nothing to undo.")
@@ -591,6 +622,8 @@ class MainWindow(QMainWindow):
         if self.undo_manager is None:
             return
         if self.undo_manager.redo():
+            if self.raycast is not None:
+                self.raycast.update_elevation_cache()
             self.statusBar().showMessage("Redo")
         else:
             self.statusBar().showMessage("Nothing to redo.")

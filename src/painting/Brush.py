@@ -15,6 +15,7 @@ import numpy as np
 PAINT_MODES = Literal["soil","depth"]
 EFFECT_MODES = Literal["constant", "gaussian", "intelligent"]
 DEPTH_EDIT_MODES = Literal["set", "add", "subtract"]
+GAUSSIAN_FALLOFF_DIVISOR = 3.0
 
 
 
@@ -82,7 +83,7 @@ class Brush:
             return circle.astype(np.float32)
 
         if self.effectType == "gaussian":
-            sigma = max(radius / 2.0, 1e-3)
+            sigma = max(radius / GAUSSIAN_FALLOFF_DIVISOR, 1e-3)
             weights = np.exp(-dist_sq / (2 * sigma**2)).astype(np.float32)
             weights[~circle] = 0.0
             return weights
@@ -91,7 +92,7 @@ class Brush:
         return self._intelligent_weights(radius, center_row, center_col, circle)
 
     def _intelligent_weights(self, radius, center_row, center_col, circle) -> np.ndarray:
-        sigma = max(radius / 2.0, 1e-3)
+        sigma = max(radius / GAUSSIAN_FALLOFF_DIVISOR, 1e-3)
         dr, dc = np.ogrid[-radius:radius+1, -radius:radius+1]
         dist_sq = dr*dr + dc*dc
         base = np.exp(-dist_sq / (2 * sigma**2)).astype(np.float32)

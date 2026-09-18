@@ -178,8 +178,9 @@ class Renderer:
     def _depth_ramp_colours(self, depth_slice: np.ndarray, d_min: float, d_max: float) -> np.ndarray:
         """Map depth values to a single-hue contrast ramp: dark teal (shallow) -> bright cyan (deep)."""
         span = d_max - d_min
-        t = np.clip(t, 0.0, 1.0)
+       
         t = (depth_slice - d_min) / span if span > 1e-9 else np.zeros_like(depth_slice)
+        t = np.clip(t, 0.0, 1.0)
         base = np.array([0.05, 0.35, 0.45], dtype=np.float32)   # dark teal, shallow
         peak = np.array([0.35, 0.95, 1.00], dtype=np.float32)   # bright cyan, deep
         return base[None, None, :] * (1 - t[..., None]) + peak[None, None, :] * t[..., None]

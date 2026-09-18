@@ -54,7 +54,7 @@ class BrushManager:
             result = self.brush.paint(step_hit)
             if result is None:
                 continue
-            row_min, row_max, col_min, col_max = self.brush.paint(step_hit)
+            row_min, row_max, col_min, col_max = result
 
             if self._current_action is not None:
                 self._current_action.expand_bounds(row_min, row_max, col_min, col_max)
