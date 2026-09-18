@@ -23,6 +23,10 @@ class Renderer:
         self.nails_mesh: Optional[pv.PolyData] = None
         self.nails_actor: Optional[pv.Actor] = None
         self.colour_mode :COLOUR_MODES = "soil"
+        
+        self.show_depth: bool = True          # bed-of-nails view on by default
+        self.depth_exaggeration: float = 0.15  # deepest pin = 15% of terrain relief
+        self.nail_density: int = 45            # approx. pins per axis
 
     @property
     def interactor(self):
@@ -86,7 +90,8 @@ class Renderer:
         spacing = self.terrain.spacing
         elev = np.asarray(self.terrain.elevations, dtype=np.float32)
 
-        base_z = float(elev.min()) - 5.0
+        relief = float(elev.max() - elev.min())
+        base_z = float(elev.min()) - max(5.0, 1.2 * self.depth_exaggeration * relief)
 
         xs = np.arange(width, dtype=np.float32) * spacing
         ys = np.arange(height, dtype=np.float32) * spacing
@@ -115,8 +120,9 @@ class Renderer:
         self.base_mesh = south + north + west + east + bottom
 
     def _build_nails(self) -> None:
-        """Bed-of-nails soil-depth visualization: a grid of pins hanging beneath
-        the terrain block, pin length proportional to soil depth at that cell."""
+        """Bed-of-nails soil-depth visualization: a pin dropped from the terrain
+        surface at each sampled cell, length proportional to that cell's soil
+        depth. Seen through the translucent shell in Depth View."""
         if self.terrain is None or self.mesh is None:
             return
 
@@ -124,27 +130,25 @@ class Renderer:
         elev = np.asarray(self.terrain.elevations, dtype=np.float32)
         depth = np.asarray(self.terrain.depth, dtype=np.float32)
 
-        # ~80 nails per axis regardless of terrain size: dense enough to read as
-        # a bed, light enough to stay responsive on a 1024x1024 terrain.
-        stride = max(1, max(width, height) // 80)
+        # Fixed pin count per axis regardless of terrain size: reads as a bed
+        # without turning into a solid wall on a 1024x1024 terrain.
+        stride = max(1, max(width, height) // self.nail_density)
         rows = np.arange(0, height, stride)
         cols = np.arange(0, width, stride)
         rr, cc = np.meshgrid(rows, cols, indexing='ij')
 
-        # Hang the pins from the flat underside of the block, so they sit fully
-        # outside the solid geometry and stay visible with an opaque base.
-        base_z = float(elev.min()) - 5.0
-
-        # Soil depth is sub-metre; terrain relief is hundreds of metres. Scale the
-        # deepest pin to 15% of relief so depth differences are actually readable.
+        # Soil depth is sub-metre; relief is hundreds of metres. Without
+        # exaggeration the pins are sub-pixel, so scale the deepest pin to a
+        # set fraction of relief. The colour bar still reports true depths.
         relief = float(elev.max() - elev.min())
         max_depth = float(depth.max())
-        exaggeration = (0.15 * relief / max_depth) if max_depth > 0 else 1.0
+        exaggeration = (self.depth_exaggeration * relief / max_depth) if max_depth > 0 else 1.0
 
+        # Anchor each pin at the terrain surface and hang it downward.
         points = np.stack([
             cc * spacing,
             rr * spacing,
-            np.full(rr.shape, base_z, dtype=np.float32),
+            elev[rr, cc],
         ], axis=-1).reshape(-1, 3)
 
         cloud = pv.PolyData(points.astype(np.float32))
@@ -245,45 +249,67 @@ class Renderer:
             rgb[idx0:idx1] = region[i * row_width:(i + 1) * row_width]
 
         if self.actor is not None:
-            self.plot.render()      
+            self.plot.render()    
+            
+    def set_depth_visible(self, visible: bool) -> None:
+        """Switch between the solid soil-type view and the see-through depth view."""
+        self.show_depth = bool(visible)
+        self._add_to_plot()
+
+    def set_depth_exaggeration(self, fraction_of_relief: float) -> None:
+        """Set how tall the deepest pin is drawn, as a fraction of terrain relief."""
+        self.depth_exaggeration = max(0.01, float(fraction_of_relief))
+        self._build_base()
+        self._build_nails()
+        self._add_to_plot()  
 
     def _add_to_plot(self) -> None:
         if self.mesh is None:
             return
-        
-        if self.actor is not None:
-            self.plot.remove_actor(self.actor) # remove old image
 
-        if self.base_actor is not None:
-            self.plot.remove_actor(self.base_actor) # remove old image
+        for attr in ("actor", "base_actor", "nails_actor"):
+            existing = getattr(self, attr)
+            if existing is not None:
+                self.plot.remove_actor(existing)
+                setattr(self, attr, None)
 
-        if self.nails_actor is not None:
-            self.plot.remove_actor(self.nails_actor) # remove old image
+        # Actors carry their scalar bar with them; drop it so it doesn't linger
+        # after the nails are hidden.
+        try:
+            self.plot.remove_scalar_bar("Soil depth (m)")
+        except Exception:
+            pass
 
         if self.base_mesh is None:
             return
 
-        # Nails first, then the surface, then the translucent base last — VTK
-        # blends translucent geometry correctly only when it's drawn over opaque.
-        if self.nails_mesh is not None:
+        if self.show_depth and self.nails_mesh is not None:
+            # Opaque pins go in first; the translucent shell is drawn over them.
             self.nails_actor = self.plot.add_mesh(
                 self.nails_mesh,
                 scalars="depth",
-                cmap="viridis",
-                line_width=3,
+                cmap="turbo",
+                line_width=5,
                 render_lines_as_tubes=True,
                 scalar_bar_args={"title": "Soil depth (m)"},
             )
+            surface_opacity = 0.45
+            base_opacity = 0.30
+        else:
+            surface_opacity = 1.0
+            base_opacity = 1.0
 
-        self.actor = self.plot.add_mesh(self.mesh, scalars='RGB', rgb=True, show_edges=False, smooth_shading=True,)
-
-        self.base_actor = self.plot.add_mesh(
-            self.base_mesh, color='#6b4a2f', show_edges=False, smooth_shading=False,
+        self.actor = self.plot.add_mesh(
+            self.mesh, scalars='RGB', rgb=True, show_edges=False,
+            smooth_shading=True, opacity=surface_opacity,
         )
 
-        self.plot.render() # push out new image# smooth imaging, not showing edges
-        
-        self.plot.render() # push out new image
+        self.base_actor = self.plot.add_mesh(
+            self.base_mesh, color='#6b4a2f', show_edges=False,
+            smooth_shading=False, opacity=base_opacity,
+        )
+
+        self.plot.render()
 
     def update_elevations(self) -> None:
         if self.terrain is None:
