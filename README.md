@@ -11,4 +11,4 @@ Creating a 3D terrain visualization and soil editing tool that allows users to e
 3. Activate the virtual environment (.\venv\Scripts\activate)
 4. Install requirements.txt (python -m pip install -r requirements.txt)
 5. If using VS code: Press Crtl + Shift + P -> Pyhton: Select Interpreter -> (select the option with the '.venv')  
-6. Run EarthSketch (python run.py)
+6. Run EarthSketch (python .\run.py)
