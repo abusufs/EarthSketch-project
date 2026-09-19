@@ -32,6 +32,48 @@ class RayCast:
         self._box_min = np.array([0.0, 0.0, self._elev.min()])
         self._box_max = np.array([(width-1)*self._spacing, (height-1)*self._spacing, self._elev.max()])
 
+        # Camera basis cache state
+        self._cam_cached = False
+        self._cached_position = np.zeros(3)
+        self._cached_forward = np.zeros(3)
+        self._cached_right_fov = np.zeros(3)
+        self._cached_up_fov = np.zeros(3)
+        self._cached_width = 1.0
+        self._cached_height = 1.0
+        self._cached_dpr = 1.0
+
+        
+
+    def update_camera_cache(self) -> None:
+        """Precomputes camera vectors and viewport parameters for fast screen-to-ray conversions."""
+        focal_point = np.array(self._plotter.camera.focal_point)
+        position = np.array(self._plotter.camera.position)
+        up = np.array(self._plotter.camera.up)
+
+        forward = self.normalize(focal_point - position)
+        right = self.normalize(np.cross(forward, up))
+        true_up = self.normalize(np.cross(right, forward))
+
+        width, height = self._plotter.iren.interactor.GetSize()
+        dpr = self._plotter.interactor.devicePixelRatioF()
+        
+        view_angle = self._plotter.camera.view_angle
+        tan_fov = math.tan(math.radians(view_angle) / 2.0)
+        aspect = width / height if height > 0 else 1.0
+
+        self._cached_position = position
+        self._cached_forward = forward
+        self._cached_right_fov = right * (tan_fov * aspect)
+        self._cached_up_fov = true_up * tan_fov
+        self._cached_width = float(width)
+        self._cached_height = float(height)
+        self._cached_dpr = float(dpr)
+        self._cam_cached = True
+
+    def invalidate_camera_cache(self) -> None:
+        """Invalidates camera cache, forcing recomputation on next raycast or stroke start."""
+        self._cam_cached = False
+
     def pick_at_screen(self, x: int, y: int) -> Optional[RaycastHit]:
         """
         guive whatever is under the given screen pixel and convert to grid points
@@ -81,32 +123,19 @@ class RayCast:
         return v / np.linalg.norm(v)
 
     def _screen_to_ray(self,x,y) -> Tuple[np.ndarray, np.ndarray] :
-        focal_point = np.array(self._plotter.camera.focal_point)
-        position = np.array(self._plotter.camera.position)
-        up = np.array(self._plotter.camera.up)
-
-        forward = self.normalize(focal_point-position) #direction camera looking
-        right = self.normalize(np.cross(forward,up)) # camera's right
-        true_up = self.normalize(np.cross(right,forward)) #camera's true up
-
-        width,height = self._plotter.iren.interactor.GetSize()
-        #print(f"VTK reports: {width}x{height}")
-        dpr = self._plotter.interactor.devicePixelRatioF()
-        px,py = x*dpr,y*dpr
         
-        normdevice_x =2*(px/width)-1 
-        normdevice_y=1-(2*py/height)
+        if not self._cam_cached:
+            self.update_camera_cache() #updates the camercache if empty
 
-        #print(self._plotter.iren.interactor.GetSize(), (self._plotter.interactor.width(), self._plotter.interactor.height()),self._plotter.interactor.devicePixelRatioF())
-        
-        view_angle = self._plotter.camera.view_angle
-        tan_fov = math.tan(math.radians(view_angle)/2)
+        px,py = x*self._cached_dpr,y*self._cached_dpr    
+       
+        normdevice_x =2*(px/self._cached_width)-1 
+        normdevice_y=1-(2*py/self._cached_height)
 
-        aspect = width/height
 
-        direction = forward + right*(normdevice_x * tan_fov *aspect) + true_up*(normdevice_y * tan_fov)
+        direction = self._cached_forward + self._cached_right_fov*normdevice_x  + self._cached_up_fov*normdevice_y 
         ray_direction = self.normalize(direction)
-        ray_origin = position
+        ray_origin = self._cached_position
 
 
         return ray_origin,ray_direction
@@ -191,7 +220,7 @@ class RayCast:
                     #ray crossed surface somewhere inside this cell
                     lo,hi =t,t_next
                     i=0
-                    while i<20 :
+                    while (hi - lo) > self._bisection_tol and i < 20 :
                         i+=1
                         mid = (lo + hi)/2
                         p = origin + direction*mid
