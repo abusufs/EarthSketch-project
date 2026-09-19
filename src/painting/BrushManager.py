@@ -3,6 +3,8 @@ Coordinates brush interactif with the terrain and renderer. This is MainWindow's
 """
 
 from typing import Optional, Tuple, List
+
+import numpy as np
 from .Brush import Brush,  PAINT_MODES, DEPTH_EDIT_MODES,EFFECT_MODES
 from ..rendering.Renderer import Renderer
 from .RayCast import RayCast, RaycastHit
@@ -37,6 +39,7 @@ class BrushManager:
             'clay': self.terrain.clay.copy(),
             'depth': self.terrain.depth.copy(),
         }
+        
 
     def set_custom_soil(self,sand:float,silt:float,clay:float)->None:
         self.brush.set_custom_soil(sand,silt,clay)

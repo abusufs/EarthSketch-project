@@ -157,7 +157,7 @@ class Terrain:
         # validation of percentages, physical law says sand+silt+clay = 100
         # if they dont sum to 100, data is invalid
         
-        SoilValidator.validate_soil_percentages(sand, clay, silt)
+        SoilValidator.validate_soil_percentages(sand, silt,clay)
         
         # clamp percentages to valid range
         sand = max(0.0, min(100.0, sand))
