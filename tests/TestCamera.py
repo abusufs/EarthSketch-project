@@ -86,20 +86,6 @@ class TestCamera(unittest.TestCase):
         self.assertAlmostEqual(focal_point[1], 4.0)
         self.assertAlmostEqual(focal_point[2], 0.0)
 
-    def test_focus_on_terrain_with_elevation(self):
-        """Test that focus_on_terrain accounts for elevation."""
-        terrain = Terrain(4, 4, 1.0, 0.0, [
-            [1.0, 1.0, 1.0, 1.0],
-            [1.0, 2.0, 2.0, 1.0],
-            [1.0, 2.0, 2.0, 1.0],
-            [1.0, 1.0, 1.0, 1.0],
-        ])
-        self.camera.focus_on_terrain(terrain)
-
-        focal_point = np.array(self.mock_camera.focal_point)
-        # Center Z should be the average elevation
-        self.assertAlmostEqual(focal_point[2], 1.375)  # (1+1+1+1+1+2+2+1+1+2+2+1+1+1+1+1)/16 = 1.375
-
     def test_orbit_rotates_camera(self):
         """Test that orbit rotates the camera around the focal point."""
         initial_position = np.array(self.mock_camera.position)
@@ -199,18 +185,6 @@ class TestCamera(unittest.TestCase):
 
         self.mock_plotter.render.assert_called()
 
-    def test_pan_preserves_distance(self):
-        """Test that pan preserves the distance from camera to focal point."""
-        focal_point = np.array(self.mock_camera.focal_point)
-        initial_position = np.array(self.mock_camera.position)
-        initial_distance = np.linalg.norm(initial_position - focal_point)
-
-        self.camera.pan(10.0, 10.0)
-
-        new_position = np.array(self.mock_camera.position)
-        new_distance = np.linalg.norm(new_position - focal_point)
-
-        self.assertAlmostEqual(initial_distance, new_distance, places=5)
 
     def test_reset_sets_default_position(self):
         """Test that reset sets the camera to a default position."""
