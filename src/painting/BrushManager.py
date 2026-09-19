@@ -55,12 +55,9 @@ class BrushManager:
             if result is None:
                 continue
             row_min, row_max, col_min, col_max = result
-<<<<<<< HEAD
             
             if row_min is None:
                 continue
-=======
->>>>>>> f5b302094eac928184ab0123bc68615ad485dcf3
 
             if self._current_action is not None:
                 self._current_action.expand_bounds(row_min, row_max, col_min, col_max)

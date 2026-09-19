@@ -360,11 +360,6 @@ class MainWindow(QMainWindow):
         self.actGuide.triggered.connect(self.open_user_guide)
 
         self.btnReset.clicked.connect(self.reset_terrain)
-        self.btnSave.clicked.connect(self.save_terrain)
-        self.btnLoad.clicked.connect(self.load_terrain)
-        self.btnUndo.clicked.connect(self.undo)
-        self.btnRedo.clicked.connect(self.redo)
-        self.btnGuide.clicked.connect(self.open_user_guide)
         QShortcut(QKeySequence("F1"), self, self.open_user_guide)
 
         self.soilTriangle.compositionChanged.connect(self._on_soil_composition_changed)
