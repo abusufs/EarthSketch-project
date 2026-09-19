@@ -31,8 +31,9 @@ class BrushManager:
         self._stroke_before: Optional[dict] = None
 
     def begin_stroke(self) -> None:
-        """Call on mouse press, before the first paint() of a stroke."""
+        """Call on mouse press, before the first paint() operation of a stroke."""
         self._current_action = PaintAction()
+        # Take full-grid snapshot before edits occur to build undo history
         self._stroke_before = {
             'sand': self.terrain.sand.copy(),
             'silt': self.terrain.silt.copy(),
@@ -42,16 +43,24 @@ class BrushManager:
         
 
     def set_custom_soil(self,sand:float,silt:float,clay:float)->None:
+        """Sets custom sand, silt, and clay ratios on the active brush."""
         self.brush.set_custom_soil(sand,silt,clay)
 
     def paint(self, hit: RaycastHit) -> None:
+        """
+        Executes painting step at hit location. Interpolates path between current
+        and previous cell to prevent visual gaps during high-speed mouse drags.
+        """
         cell = (hit.cell_row, hit.cell_col)
         if cell == self._last_cell:
-            return
+            return  # Mouse remains within identical cell grid position
 
+        # Interpolate missing cells using Bresenham algorithm if fast movement occurs
         cells = [cell] if self._last_cell is None else self._interpolate(self._last_cell, cell)
 
         batch_row_min = batch_row_max = batch_col_min = batch_col_max = None
+        
+        # Apply brush stroke to all cells along interpolated path
         for row, col in cells:
             step_hit = RaycastHit(world_position=hit.world_position, cell_row=row, cell_col=col)
             result = self.brush.paint(step_hit)
@@ -62,9 +71,11 @@ class BrushManager:
             if row_min is None:
                 continue
 
+            # Expand bounding box tracking for undo action scope
             if self._current_action is not None:
                 self._current_action.expand_bounds(row_min, row_max, col_min, col_max)
 
+            # Accumulate overall altered grid footprint to batch renderer region updates
             if batch_row_min is None:
                 batch_row_min, batch_row_max = row_min, row_max
                 batch_col_min, batch_col_max = col_min, col_max
@@ -74,8 +85,10 @@ class BrushManager:
                 batch_col_min = min(batch_col_min, col_min)
                 batch_col_max = max(batch_col_max, col_max)
 
+        # Trigger visual re-render for modified region
         if batch_row_min is not None:
             self.renderer.update_colours_region(batch_row_min, batch_row_max, batch_col_min, batch_col_max)
+            self.renderer.update_nails
 
         self._last_cell = cell
 
@@ -104,13 +117,14 @@ class BrushManager:
         return cells
 
     def end_stroke(self) -> None:
-        """Call on mouse release: snapshot the final region and commit undo history."""
+        """Call on mouse release: snapshots modified region and commits action to UndoManager."""
         self._last_cell = None
 
         if (self._current_action is not None
                 and not self._current_action.is_empty()
                 and self.undo_manager is not None):
 
+            # Clamp bounding region within valid terrain dimensions
             r0 = max(0, self._current_action.row_min)
             r1 = min(self._current_action.row_max, self.terrain.height)
             c0 = max(0, self._current_action.col_min)
@@ -119,6 +133,7 @@ class BrushManager:
             self._current_action.row_min, self._current_action.row_max = r0, r1
             self._current_action.col_min, self._current_action.col_max = c0, c1
 
+            # Extract cropped sub-arrays for before and after states
             self._current_action.before = {
                 key: grid[r0:r1, c0:c1].copy() for key, grid in self._stroke_before.items()
             }
@@ -132,7 +147,7 @@ class BrushManager:
 
         self._current_action = None
         self._stroke_before = None
-
+        
     # Soil brush passthroughs
     def set_size(self, size: int):
         self.brush.set_size(size)

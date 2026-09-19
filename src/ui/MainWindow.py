@@ -92,6 +92,7 @@ class MainWindow(QMainWindow):
         # control lives in a dock panel around it.
         self.renderer = Renderer(self)
         self.setCentralWidget(self.renderer.interactor)
+        self.statsPanel = StatisticsPanel(self.renderer.interactor)
 
         self._build_toolbar()
         self._build_tool_shelf()
@@ -707,6 +708,7 @@ class MainWindow(QMainWindow):
                 self.statSoilModified,
             ):
                 label.setText("—")
+                self.update_stats_panel()
             return
 
         elev_stats = self.terrain.get_elevation_stats()
@@ -728,6 +730,7 @@ class MainWindow(QMainWindow):
             f"(avg {soil_stats['depth']['mean']:.2f} m)"
         )
         self.statSoilModified.setText("Yes" if self.terrain.is_soil_modified else "No")
+        self.update_stats_panel()
 
     # ------------------------------------------------------------------
     # Keyboard Shortcuts
