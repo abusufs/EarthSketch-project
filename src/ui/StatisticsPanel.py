@@ -29,7 +29,8 @@ class StatisticsPanel(QFrame):
         self._soil = QLabel("")
         self._depth = QLabel("")
         self._modified = QLabel("")
-        for lbl in (self._dims, self._elev, self._soil, self._depth, self._modified):
+        self._classlabel = QLabel("")
+        for lbl in (self._dims, self._elev, self._soil, self._depth, self._modified,self._classlabel):
             lbl.setWordWrap(True)
             layout.addWidget(lbl)
 

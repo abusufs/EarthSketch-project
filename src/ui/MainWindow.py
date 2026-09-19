@@ -77,6 +77,7 @@ class MainWindow(QMainWindow):
         self.last_mouse_y = 0
 
         self._guide_dialog = None
+        self.statsPanel = None
 
         self.setup_ui()
         self.setup_connections()
@@ -113,8 +114,8 @@ class MainWindow(QMainWindow):
         toolbar.addAction(self.actSave)
         toolbar.addSeparator()
 
-        #stats panel
-        self.statsPanel = StatisticsPanel(central_widget)
+        
+        
         self.actUndo = QAction("↺ Undo", self)
         self.actRedo = QAction("↻ Redo", self)
         toolbar.addAction(self.actUndo)
@@ -756,10 +757,14 @@ class MainWindow(QMainWindow):
             super().keyPressEvent(event)
 
     def update_stats_panel(self):
+        if self.statsPanel is None:
+            return
         self.statsPanel.update_stats(self.terrain)
         self._position_stats_panel()
 
     def _position_stats_panel(self):
+        if self.statsPanel is None:
+            return
         self.statsPanel.reposition(self.centralWidget().width())
 
     def resizeEvent(self, event):
