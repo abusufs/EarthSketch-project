@@ -368,3 +368,12 @@ class Renderer:
         self.base_mesh = None
         self.nails_mesh = None
         self.plot.render()
+
+    def update_nails(self) -> None:
+        """Rebuild the depth-pin glyphs so a depth-mode brush stroke (or an
+        undo/redo of one) is reflected immediately, instead of only after
+        set_terrain/update_elevations/set_depth_exaggeration next runs."""
+        if self.terrain is None or self.mesh is None:
+            return
+        self._build_nails()
+        self._add_to_plot()

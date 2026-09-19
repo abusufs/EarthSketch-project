@@ -97,3 +97,4 @@ class UndoManager:
         # Renderer only visualizes soil today; harmless no-op recolor for depth-only undos.
         # TODO(depth visualization): trigger a depth-visual refresh here too, once it exists.
         self.renderer.update_colours_region(r0, r1, c0, c1)
+        self.renderer.update_nails()

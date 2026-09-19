@@ -441,6 +441,7 @@ class MainWindow(QMainWindow):
         """Left-click paints, right-click rotates the camera."""
         if event.button() == Qt.LeftButton:
             if self.brush_manager is not None and self.raycast is not None:
+                self.raycast.update_camera_cache()
                 self.is_stroking = True
                 self.brush_manager.begin_stroke()
                 self._paint_at(event)
