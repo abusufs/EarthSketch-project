@@ -11,7 +11,7 @@ from ..core.SoilValidator import SoilValidator
 import numpy as np
 
 
-
+# Type alias constants for brush mode configuration
 PAINT_MODES = Literal["soil","depth"]
 EFFECT_MODES = Literal["constant", "gaussian", "intelligent"]
 DEPTH_EDIT_MODES = Literal["set", "add", "subtract"]
